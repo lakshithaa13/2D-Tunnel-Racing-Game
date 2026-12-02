@@ -22,6 +22,7 @@
         titleScreen: document.getElementById("titleScreen"),
         pauseScreen: document.getElementById("pauseScreen"),
         gameOverScreen: document.getElementById("gameOverScreen"),
+        victoryScreen: document.getElementById("victoryScreen"),
         titleBestScore: document.getElementById("titleBestScore"),
 
         finalScore: document.getElementById("finalScore"),
@@ -29,6 +30,12 @@
         finalTopSpeed: document.getElementById("finalTopSpeed"),
         finalBestScore: document.getElementById("finalBestScore"),
         newRecordBadge: document.getElementById("newRecordBadge"),
+
+        victoryScore: document.getElementById("victoryScore"),
+        victoryTime: document.getElementById("victoryTime"),
+        victoryTopSpeed: document.getElementById("victoryTopSpeed"),
+        victoryBestScore: document.getElementById("victoryBestScore"),
+        victoryRecordBadge: document.getElementById("victoryRecordBadge"),
 
         touchControls: document.getElementById("touchControls"),
         diffButtons: Array.from(document.querySelectorAll(".diff-btn")),
@@ -83,15 +90,19 @@
     }
 
     setState(state) {
+      const isMenu = state === STATES.MENU;
       const isPlaying = state === STATES.PLAYING;
       const isPaused = state === STATES.PAUSED;
       const isGameOver = state === STATES.GAME_OVER;
-      const isTitle = state === STATES.TITLE;
+      const isVictory = state === STATES.VICTORY;
 
-      this.els.hud.classList.toggle("hidden", isTitle);
-      this.els.titleScreen.hidden = !isTitle;
+      this.els.hud.classList.toggle("hidden", isMenu);
+      this.els.titleScreen.hidden = !isMenu;
       this.els.pauseScreen.hidden = !isPaused;
       this.els.gameOverScreen.hidden = !isGameOver;
+      if (this.els.victoryScreen) {
+        this.els.victoryScreen.hidden = !isVictory;
+      }
 
       const isTouchDevice =
         "ontouchstart" in window || navigator.maxTouchPoints > 0;
@@ -101,9 +112,9 @@
       );
     }
 
-    updateTelemetry({ score, distance, speedKmh, boost, shields, maxShields }) {
+    updateTelemetry({ score, distance, targetDistance, speedKmh, boost, shields, maxShields }) {
       this.els.score.textContent = String(Math.floor(score)).padStart(6, "0");
-      this.els.distance.textContent = `${Math.floor(distance)} m`;
+      this.els.distance.textContent = `${Math.floor(distance)} / ${targetDistance} m`;
       this.els.speed.textContent = `${Math.round(speedKmh)} km/h`;
 
       const boostPct = Math.max(0, Math.min(100, Math.round(boost)));
@@ -131,6 +142,16 @@
       this.els.finalBestScore.textContent = String(this.bestScore);
       this.els.newRecordBadge.classList.toggle("hidden", !isNewRecord);
       this.setState(STATES.GAME_OVER);
+    }
+
+    showVictory({ score, elapsed, topSpeedKmh, isNewRecord }) {
+      if (!this.els.victoryScreen) return;
+      this.els.victoryScore.textContent = String(Math.floor(score));
+      this.els.victoryTime.textContent = `${elapsed.toFixed(1)} s`;
+      this.els.victoryTopSpeed.textContent = `${Math.round(topSpeedKmh)} km/h`;
+      this.els.victoryBestScore.textContent = String(this.bestScore);
+      this.els.victoryRecordBadge.classList.toggle("hidden", !isNewRecord);
+      this.setState(STATES.VICTORY);
     }
   }
 

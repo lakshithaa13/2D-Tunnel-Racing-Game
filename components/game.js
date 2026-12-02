@@ -1,13 +1,28 @@
 /**
- * Core Game controller: manages state transitions, animation loop, scoring, and collision orchestration.
+ * Core Game controller: manages HTML5 Canvas dimensions, animation timing,
+ * continuous update/render loop, and state transitions (menu, playing, paused, game over, victory).
  */
 (function (TG) {
-  const { CANVAS_WIDTH, CANVAS_HEIGHT, COLORS, DIFFICULTIES, PLAYER, STATES } = TG.CONFIG;
+  const {
+    CANVAS_WIDTH,
+    CANVAS_HEIGHT,
+    MAX_DPR,
+    COLORS,
+    DIFFICULTIES,
+    PLAYER,
+    STATES,
+    TIMING,
+  } = TG.CONFIG;
 
   class Game {
     constructor(canvas) {
       this.canvas = canvas;
       this.ctx = canvas.getContext("2d");
+      this.logicalWidth = CANVAS_WIDTH;
+      this.logicalHeight = CANVAS_HEIGHT;
+      this.dpr = 1;
+
+      this.configureCanvas();
 
       this.audio = new TG.AudioManager();
       this.input = new TG.InputManager();
@@ -17,13 +32,14 @@
       this.obstacles = new TG.ObstacleManager(this.tunnel, CANVAS_HEIGHT);
       this.player = new TG.Player(CANVAS_WIDTH, CANVAS_HEIGHT);
 
-      this.state = STATES.TITLE;
+      this.state = STATES.MENU;
       this.difficultyKey = "overdrive";
       this.difficulty = DIFFICULTIES[this.difficultyKey];
 
       this.score = 0;
       this.distance = 0;
       this.elapsed = 0;
+      this.animationTime = 0;
       this.currentSpeed = this.difficulty.baseSpeed;
       this.topSpeedKmh = 0;
       this.shakeTimer = 0;
@@ -32,9 +48,37 @@
 
       this._lastTime = 0;
       this._rafId = null;
+      this._running = false;
 
       this._bindUI();
       this._loop = this._loop.bind(this);
+      this._onVisibilityChange = this._onVisibilityChange.bind(this);
+      this._onResize = this._onResize.bind(this);
+
+      document.addEventListener("visibilitychange", this._onVisibilityChange);
+      window.addEventListener("resize", this._onResize);
+    }
+
+    configureCanvas() {
+      this.dpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+      this.canvas.width = Math.round(this.logicalWidth * this.dpr);
+      this.canvas.height = Math.round(this.logicalHeight * this.dpr);
+      this.ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
+    }
+
+    _onResize() {
+      const nextDpr = Math.min(window.devicePixelRatio || 1, MAX_DPR);
+      if (nextDpr !== this.dpr) {
+        this.configureCanvas();
+      }
+    }
+
+    _onVisibilityChange() {
+      if (document.hidden && this.state === STATES.PLAYING) {
+        this.togglePause();
+      } else if (!document.hidden) {
+        this._lastTime = performance.now();
+      }
     }
 
     _bindUI() {
@@ -42,7 +86,11 @@
         onPauseToggle: () => this.togglePause(),
         onMuteToggle: () => this.toggleMute(),
         onStartOrRetry: () => {
-          if (this.state === STATES.TITLE || this.state === STATES.GAME_OVER) {
+          if (
+            this.state === STATES.MENU ||
+            this.state === STATES.GAME_OVER ||
+            this.state === STATES.VICTORY
+          ) {
             this.startGame();
           } else if (this.state === STATES.PAUSED) {
             this.resumeGame();
@@ -58,14 +106,16 @@
 
       document.getElementById("startButton")?.addEventListener("click", () => this.startGame());
       document.getElementById("retryButton")?.addEventListener("click", () => this.startGame());
+      document.getElementById("victoryPlayAgainButton")?.addEventListener("click", () => this.startGame());
       document.getElementById("restartFromPauseButton")?.addEventListener("click", () => this.startGame());
       document.getElementById("resumeButton")?.addEventListener("click", () => this.resumeGame());
       document.getElementById("pauseButton")?.addEventListener("click", () => this.togglePause());
       document.getElementById("muteButton")?.addEventListener("click", () => this.toggleMute());
 
-      const toTitle = () => this.showTitle();
-      document.getElementById("quitToTitleButton")?.addEventListener("click", toTitle);
-      document.getElementById("menuButton")?.addEventListener("click", toTitle);
+      const toMenu = () => this.showMenu();
+      document.getElementById("quitToTitleButton")?.addEventListener("click", toMenu);
+      document.getElementById("menuButton")?.addEventListener("click", toMenu);
+      document.getElementById("victoryMenuButton")?.addEventListener("click", toMenu);
 
       for (const btn of this.hud.els.diffButtons) {
         btn.addEventListener("click", () => {
@@ -75,12 +125,17 @@
       }
     }
 
+    setState(nextState) {
+      this.state = nextState;
+      this.hud.setState(nextState);
+    }
+
     setDifficulty(key) {
       if (!DIFFICULTIES[key]) return;
       this.difficultyKey = key;
       this.difficulty = DIFFICULTIES[key];
       this.hud.setDifficultyActive(key);
-      if (this.state === STATES.TITLE) {
+      if (this.state === STATES.MENU) {
         this.tunnel.reset(this.difficulty);
       }
     }
@@ -90,18 +145,20 @@
       this.hud.setMuted(muted);
     }
 
-    showTitle() {
+    showMenu() {
       this.audio.playClick();
-      this.state = STATES.TITLE;
       this.particles.clear();
       this.tunnel.reset(this.difficulty);
       this.obstacles.reset(this.difficulty);
-      this.hud.setState(STATES.TITLE);
+      this.setState(STATES.MENU);
+    }
+
+    showTitle() {
+      this.showMenu();
     }
 
     startGame() {
       this.audio.playStart();
-      this.state = STATES.PLAYING;
       this.score = 0;
       this.distance = 0;
       this.elapsed = 0;
@@ -115,15 +172,14 @@
       this.player.reset(this.difficulty);
       this.player.x = this.tunnel.getBoundsAtY(this.player.y).centerX;
 
-      this.hud.setState(STATES.PLAYING);
+      this.setState(STATES.PLAYING);
       this._syncHud();
     }
 
     togglePause() {
       if (this.state === STATES.PLAYING) {
         this.audio.playClick();
-        this.state = STATES.PAUSED;
-        this.hud.setState(STATES.PAUSED);
+        this.setState(STATES.PAUSED);
       } else if (this.state === STATES.PAUSED) {
         this.resumeGame();
       }
@@ -132,33 +188,57 @@
     resumeGame() {
       if (this.state !== STATES.PAUSED) return;
       this.audio.playClick();
-      this.state = STATES.PLAYING;
-      this.hud.setState(STATES.PLAYING);
+      this._lastTime = performance.now();
+      this.setState(STATES.PLAYING);
     }
 
     startLoop() {
-      this.hud.setState(STATES.TITLE);
+      if (this._running) return;
+      this._running = true;
+      this.setState(STATES.MENU);
       this._lastTime = performance.now();
       this._rafId = requestAnimationFrame(this._loop);
     }
 
+    stopLoop() {
+      this._running = false;
+      if (this._rafId !== null) {
+        cancelAnimationFrame(this._rafId);
+        this._rafId = null;
+      }
+    }
+
     _loop(timestamp) {
+      if (!this._running) return;
+
       const rawDt = (timestamp - this._lastTime) / 1000;
       this._lastTime = timestamp;
-      const dt = Math.min(0.05, Math.max(0.001, rawDt));
+      const dt = Math.min(
+        TIMING.maxDeltaSeconds,
+        Math.max(TIMING.minDeltaSeconds, rawDt)
+      );
 
-      this._update(dt);
-      this._render();
+      this.update(dt);
+      this.render();
 
       this._rafId = requestAnimationFrame(this._loop);
     }
 
-    _update(dt) {
-      if (this.state === STATES.TITLE) {
-        // Live animated backdrop behind the title screen
+    update(dt) {
+      this.animationTime += dt;
+
+      if (this.state === STATES.MENU) {
+        // Live animated backdrop behind the main menu
         this.tunnel.update(dt, 280, 0);
         this.particles.update(dt, 280);
         this.boosting = false;
+        return;
+      }
+
+      if (this.state === STATES.VICTORY) {
+        // Gentle celebratory drift after clearing the sector
+        this.tunnel.update(dt, 180, this.distance);
+        this.particles.update(dt, 180);
         return;
       }
 
@@ -214,6 +294,8 @@
         this._handleDamage(this.player.x, this.player.y, COLORS.wallCyan);
       }
 
+      if (this.state !== STATES.PLAYING) return;
+
       const col = this.obstacles.checkCollisions(this.player);
       if (col.hitBoostPad) {
         this.player.padBoostTimer = 0.9;
@@ -238,7 +320,32 @@
         this._handleDamage(col.impactX, col.impactY, COLORS.danger);
       }
 
+      if (this.state !== STATES.PLAYING) return;
+
+      if (this.distance >= this.difficulty.targetDistance) {
+        this._handleVictory();
+        return;
+      }
+
       this._syncHud();
+    }
+
+    _handleVictory() {
+      this.distance = this.difficulty.targetDistance;
+      this.score += 500 * this.difficulty.scoreMultiplier + this.player.shields * 150;
+      this.audio.playVictory();
+      this.particles.emitBurst(this.player.x, this.player.y, COLORS.wallCyan, 28, 100, 320, 3.6);
+      this.particles.emitBurst(this.player.x, this.player.y, COLORS.amber, 22, 80, 260, 3.2);
+      this._syncHud();
+
+      this.state = STATES.VICTORY;
+      const isNewRecord = this.hud.saveBestScore(this.score);
+      this.hud.showVictory({
+        score: this.score,
+        elapsed: this.elapsed,
+        topSpeedKmh: this.topSpeedKmh,
+        isNewRecord,
+      });
     }
 
     _handleDamage(x, y, sparkColor) {
@@ -268,6 +375,7 @@
       this.hud.updateTelemetry({
         score: this.score,
         distance: this.distance,
+        targetDistance: this.difficulty.targetDistance,
         speedKmh: this.currentSpeed * 0.72,
         boost: this.player.boost,
         shields: this.player.shields,
@@ -275,13 +383,13 @@
       });
     }
 
-    _render() {
+    render() {
       const ctx = this.ctx;
       ctx.save();
 
-      // Clear background
+      // Clear full logical viewport
       ctx.fillStyle = COLORS.voidBg;
-      ctx.fillRect(0, 0, CANVAS_WIDTH, CANVAS_HEIGHT);
+      ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
 
       // Camera shake offset during impacts
       if (this.shakeTimer > 0) {
@@ -292,7 +400,11 @@
       this.particles.renderBackgroundStreaks(ctx, this.boosting ? 1.9 : 1);
       this.tunnel.render(ctx, this.boosting);
 
-      if (this.state !== STATES.TITLE) {
+      if (this.state !== STATES.MENU) {
+        const remainingMeters = this.difficulty.targetDistance - this.distance;
+        if (remainingMeters <= 60) {
+          this.tunnel.renderFinishGate(ctx, remainingMeters, this.player.y);
+        }
         this.obstacles.render(ctx);
         this.player.render(ctx, this.boosting);
       }

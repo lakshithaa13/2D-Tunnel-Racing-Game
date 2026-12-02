@@ -26,7 +26,7 @@
 html,
 body {
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   overflow: hidden;
   background: var(--bg-void);
   color: var(--text-primary);
@@ -38,7 +38,7 @@ body {
 .app-shell {
   position: relative;
   width: 100%;
-  height: 100%;
+  height: 100dvh;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -67,10 +67,8 @@ body {
 /* Main Stage */
 .game-stage {
   position: relative;
-  width: min(920px, 100%);
-  height: min(740px, 100%);
+  width: min(920px, calc(100vw - 32px), calc((100dvh - 32px) * 900 / 720));
   aspect-ratio: 900 / 720;
-  max-height: calc(100vh - 32px);
   border-radius: 18px;
   overflow: hidden;
   background: #050914;
@@ -514,6 +512,23 @@ kbd {
 .danger-text {
   color: var(--danger);
   text-shadow: 0 0 22px rgba(255, 59, 92, 0.45);
+}
+
+.victory-panel {
+  border-color: rgba(0, 240, 255, 0.5);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.08),
+    0 24px 60px rgba(0, 0, 0, 0.72),
+    0 0 44px rgba(0, 240, 255, 0.22);
+}
+
+.victory-tag {
+  color: var(--amber);
+}
+
+.victory-text {
+  color: var(--cyan);
+  text-shadow: 0 0 24px rgba(0, 240, 255, 0.55);
 }
 
 .panel-copy {

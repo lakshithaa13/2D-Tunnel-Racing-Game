@@ -86,6 +86,16 @@
         this._playTone({ type: "triangle", startFreq: 140, endFreq: 45, duration: 0.42, gain: 0.1 });
       }, 110);
     }
+
+    playVictory() {
+      this._playTone({ type: "triangle", startFreq: 440, endFreq: 554.37, duration: 0.14, gain: 0.09 });
+      setTimeout(() => {
+        this._playTone({ type: "triangle", startFreq: 554.37, endFreq: 659.25, duration: 0.16, gain: 0.09 });
+      }, 95);
+      setTimeout(() => {
+        this._playTone({ type: "sine", startFreq: 659.25, endFreq: 880, duration: 0.3, gain: 0.1 });
+      }, 190);
+    }
   }
 
   TG.AudioManager = AudioManager;

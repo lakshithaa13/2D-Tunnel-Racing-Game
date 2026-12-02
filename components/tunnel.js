@@ -208,6 +208,36 @@
       ctx.restore();
     }
 
+    renderFinishGate(ctx, remainingMeters, playerY) {
+      const gateY = playerY - remainingMeters * 14;
+      if (gateY < -40 || gateY > this.height + 40) return;
+
+      const bounds = this.getBoundsAtY(gateY);
+      const width = bounds.right - bounds.left;
+      const cellSize = 14;
+      const cols = Math.max(4, Math.floor(width / cellSize));
+      const startX = bounds.left;
+
+      ctx.save();
+      ctx.shadowColor = COLORS.wallCyan;
+      ctx.shadowBlur = 16;
+
+      for (let row = 0; row < 2; row++) {
+        for (let col = 0; col < cols; col++) {
+          const isLight = (row + col) % 2 === 0;
+          ctx.fillStyle = isLight ? "rgba(0, 240, 255, 0.85)" : "rgba(255, 184, 0, 0.75)";
+          const x = startX + col * (width / cols);
+          ctx.fillRect(x, gateY - 12 + row * 12, width / cols + 0.5, 12);
+        }
+      }
+
+      ctx.fillStyle = "#ffffff";
+      ctx.font = "700 11px Consolas, monospace";
+      ctx.textAlign = "center";
+      ctx.fillText("SECTOR EXIT", bounds.centerX, gateY - 18);
+      ctx.restore();
+    }
+
     _drawWallPath(ctx, side, color, blur, lineWidth, alpha) {
       ctx.save();
       ctx.globalAlpha = alpha;

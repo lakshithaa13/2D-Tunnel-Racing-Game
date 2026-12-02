@@ -26,8 +26,8 @@
             <span id="hudScore" class="hud-value accent-cyan">000000</span>
           </div>
           <div class="hud-card">
-            <span class="hud-label">DISTANCE</span>
-            <span id="hudDistance" class="hud-value">0 m</span>
+            <span class="hud-label">SECTOR</span>
+            <span id="hudDistance" class="hud-value">0 / 1800 m</span>
           </div>
           <div class="hud-card">
             <span class="hud-label">SPEED</span>
@@ -165,6 +165,39 @@
           <div class="stack-actions">
             <button id="retryButton" class="primary-btn" type="button">RACE AGAIN</button>
             <button id="menuButton" class="ghost-btn" type="button">TITLE SCREEN</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Victory Overlay -->
+      <section id="victoryScreen" class="overlay-screen" aria-labelledby="victoryTitle" hidden>
+        <div class="panel compact-panel victory-panel">
+          <span class="sys-tag victory-tag">CORRIDOR EXIT REACHED</span>
+          <h2 id="victoryTitle" class="panel-heading victory-text">SECTOR CLEARED</h2>
+          <div id="victoryRecordBadge" class="record-badge hidden">NEW HIGH SCORE</div>
+
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span class="stat-label">FINAL SCORE</span>
+              <span id="victoryScore" class="stat-value accent-cyan">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">CLEAR TIME</span>
+              <span id="victoryTime" class="stat-value">0.0 s</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">TOP SPEED</span>
+              <span id="victoryTopSpeed" class="stat-value accent-amber">0 km/h</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">BEST SCORE</span>
+              <span id="victoryBestScore" class="stat-value accent-magenta">0</span>
+            </div>
+          </div>
+
+          <div class="stack-actions">
+            <button id="victoryPlayAgainButton" class="primary-btn" type="button">RACE AGAIN</button>
+            <button id="victoryMenuButton" class="ghost-btn" type="button">MAIN MENU</button>
           </div>
         </div>
       </section>

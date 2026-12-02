@@ -7,13 +7,21 @@ window.TunnelGame = window.TunnelGame || {};
 window.TunnelGame.CONFIG = {
   CANVAS_WIDTH: 900,
   CANVAS_HEIGHT: 720,
+  MAX_DPR: 2,
   STORAGE_KEY_BEST: "neon_tunnel_best_score_v1",
 
+  TIMING: {
+    maxDeltaSeconds: 0.05,
+    minDeltaSeconds: 0.001,
+    fixedStepSeconds: 1 / 60,
+  },
+
   STATES: {
-    TITLE: "TITLE",
+    MENU: "MENU",
     PLAYING: "PLAYING",
     PAUSED: "PAUSED",
     GAME_OVER: "GAME_OVER",
+    VICTORY: "VICTORY",
   },
 
   COLORS: {
@@ -39,6 +47,7 @@ window.TunnelGame.CONFIG = {
       spawnInterval: 1.05,
       minSpawnInterval: 0.56,
       maxShields: 4,
+      targetDistance: 1200,
       scoreMultiplier: 1.0,
     },
     overdrive: {
@@ -51,6 +60,7 @@ window.TunnelGame.CONFIG = {
       spawnInterval: 0.88,
       minSpawnInterval: 0.42,
       maxShields: 3,
+      targetDistance: 1800,
       scoreMultiplier: 1.35,
     },
     hyper: {
@@ -63,6 +73,7 @@ window.TunnelGame.CONFIG = {
       spawnInterval: 0.72,
       minSpawnInterval: 0.34,
       maxShields: 2,
+      targetDistance: 2500,
       scoreMultiplier: 1.8,
     },
   },

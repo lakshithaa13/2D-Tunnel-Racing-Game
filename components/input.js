@@ -8,6 +8,7 @@
     "ArrowUp",
     "ArrowDown",
     "Space",
+    "Enter",
   ]);
 
   class InputManager {
@@ -87,6 +88,16 @@
       this.touchState.left = false;
       this.touchState.right = false;
       this.touchState.boost = false;
+    }
+
+    isKeyDown(code) {
+      return this.keys.has(code);
+    }
+
+    destroy() {
+      window.removeEventListener("keydown", this._onKeyDown);
+      window.removeEventListener("keyup", this._onKeyUp);
+      window.removeEventListener("blur", this._onBlur);
     }
 
     get steerAxis() {
