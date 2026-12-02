@@ -237,6 +237,40 @@
 
     _getThemePalette() {
       const theme = this.difficulty?.levelTheme || "level1";
+      if (theme === "level5") {
+        return {
+          leftWall: COLORS.wallAuroraIce,
+          rightWall: COLORS.wallAuroraRose,
+          floorTop: "#040819",
+          floorMid: "#081230",
+          floorBottom: "#101d48",
+          bevelOuter: "#030614",
+          bevelInner: "#121f45",
+          ribColor: "rgba(56, 189, 248, 0.14)",
+          shoulderColor: "rgba(244, 114, 182, 0.22)",
+          laneRgb: "56, 189, 248",
+          channelRgb: "192, 132, 252",
+          chevronRgb: "110, 231, 183",
+          gridRgb: "56, 189, 248",
+        };
+      }
+      if (theme === "level4") {
+        return {
+          leftWall: COLORS.wallSolarRed,
+          rightWall: COLORS.wallSolarGold,
+          floorTop: "#100408",
+          floorMid: "#1b080e",
+          floorBottom: "#290c14",
+          bevelOuter: "#0c0306",
+          bevelInner: "#2d0e16",
+          ribColor: "rgba(255, 158, 0, 0.14)",
+          shoulderColor: "rgba(255, 77, 109, 0.24)",
+          laneRgb: "255, 158, 0",
+          channelRgb: "255, 77, 109",
+          chevronRgb: "255, 158, 0",
+          gridRgb: "255, 77, 109",
+        };
+      }
       if (theme === "level3") {
         return {
           leftWall: COLORS.wallEmerald,
@@ -632,6 +666,24 @@
         ctx.lineTo(0, -2);
         ctx.lineTo(20, 10);
         ctx.stroke();
+
+        // Unique forged diamond inlay in Level 4 and harmonic aurora arc in Level 5
+        const theme = this.difficulty?.levelTheme;
+        if (theme === "level4") {
+          ctx.strokeStyle = `rgba(255, 77, 109, ${(0.18 + depth * 0.22).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.moveTo(0, -10);
+          ctx.lineTo(10, 0);
+          ctx.lineTo(0, 10);
+          ctx.lineTo(-10, 0);
+          ctx.closePath();
+          ctx.stroke();
+        } else if (theme === "level5") {
+          ctx.strokeStyle = `rgba(244, 114, 182, ${(0.16 + depth * 0.22).toFixed(2)})`;
+          ctx.beginPath();
+          ctx.arc(0, 6, 16, Math.PI * 1.15, Math.PI * 1.85);
+          ctx.stroke();
+        }
 
         ctx.restore();
       }

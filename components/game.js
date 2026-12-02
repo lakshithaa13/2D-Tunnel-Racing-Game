@@ -44,6 +44,8 @@
       this.score = 0;
       this.level = 1;
       this.energyCollected = 0;
+      this.nearMissCount = 0;
+      this.boostPadsUsed = 0;
       this.comboCount = 0;
       this.comboTimer = 0;
       this.comboMultiplier = 1;
@@ -210,6 +212,8 @@
       this.score = 0;
       this.level = this.difficulty.startingLevel || 1;
       this.energyCollected = 0;
+      this.nearMissCount = 0;
+      this.boostPadsUsed = 0;
       this.comboCount = 0;
       this.comboTimer = 0;
       this.comboMultiplier = 1;
@@ -238,19 +242,27 @@
 
       this.setState(STATES.PLAYING);
       const introBanner =
-        this.difficulty.levelTheme === "level3"
-          ? "LEVEL 3 // CRYO-PLASMA CORE"
-          : this.difficulty.levelTheme === "level2"
-            ? "LEVEL 2 // BLACKOUT SECTOR"
-            : this.difficulty.isIntroLevel
-              ? "LEVEL 1 // TRAINING CORRIDOR"
-              : `${this.difficulty.label} ENGAGED`;
+        this.difficulty.levelTheme === "level5"
+          ? "LEVEL 5 // AURORA SANCTUARY"
+          : this.difficulty.levelTheme === "level4"
+            ? "LEVEL 4 // SOLAR FORGE"
+            : this.difficulty.levelTheme === "level3"
+              ? "LEVEL 3 // CRYO-PLASMA CORE"
+              : this.difficulty.levelTheme === "level2"
+                ? "LEVEL 2 // BLACKOUT SECTOR"
+                : this.difficulty.isIntroLevel
+                  ? "LEVEL 1 // TRAINING CORRIDOR"
+                  : `${this.difficulty.label} ENGAGED`;
       const bannerColor =
-        this.difficulty.levelTheme === "level3"
-          ? COLORS.wallEmerald
-          : this.difficulty.levelTheme === "level2"
-            ? COLORS.amber
-            : COLORS.wallCyan;
+        this.difficulty.levelTheme === "level5"
+          ? COLORS.wallAuroraIce
+          : this.difficulty.levelTheme === "level4"
+            ? COLORS.wallSolarGold
+            : this.difficulty.levelTheme === "level3"
+              ? COLORS.wallEmerald
+              : this.difficulty.levelTheme === "level2"
+                ? COLORS.amber
+                : COLORS.wallCyan;
       this._spawnPopup(
         this.logicalWidth * 0.5,
         this.logicalHeight * 0.36,
@@ -343,6 +355,7 @@
         if (progress > 0.5) {
           const nextDiff = DIFFICULTIES[this.transitionTargetKey];
           this.tunnel.difficulty = nextDiff;
+          this.lighting.lightingMode = nextDiff.levelTheme || "level1";
           this.lighting.isMultiZoneSector = nextDiff.levelTheme === "level3";
           this.lighting.isBlackoutSector =
             nextDiff.levelTheme === "level2" || nextDiff.levelTheme === "hyper";
@@ -460,6 +473,7 @@
       const col = this.obstacles.checkCollisions(this.player);
       if (col.hitBoostPad) {
         const boostPoints = Math.round(PROGRESSION.boostPadPoints * this.difficulty.scoreMultiplier);
+        this.boostPadsUsed += 1;
         this.player.padBoostTimer = 0.9;
         this.player.boost = Math.min(100, this.player.boost + 24);
         this.score += boostPoints;
@@ -542,7 +556,50 @@
         this.particles.emitBurst(col.impactX, col.impactY, COLORS.amber, 22, 85, 250, 3.4);
         this._advanceTimedChallenge(2);
       }
+      if (col.collectedPrismOrb) {
+        this.energyCollected += 2;
+        this.comboCount += 2;
+        this.comboTimer = PROGRESSION.comboDuration;
+        this.comboMultiplier = Math.min(
+          PROGRESSION.maxComboMultiplier,
+          1 + Math.floor((this.comboCount - 1) / 2)
+        );
+        const prismPoints = Math.round(
+          PROGRESSION.prismEnergyPoints * this.difficulty.scoreMultiplier * this.comboMultiplier
+        );
+        this.player.boost = Math.min(100, this.player.boost + 35);
+        const restored = this.player.addShield();
+        this.score += prismPoints;
+        this.audio.playPickup(true, this.comboMultiplier + 1);
+        this.hud.flashReward("score");
+        this.shockwaves.push({
+          x: col.impactX,
+          y: col.impactY,
+          color: COLORS.wallAuroraIce,
+          life: 0.38,
+          maxLife: 0.38,
+          maxRadius: 84,
+        });
+        this.shockwaves.push({
+          x: col.impactX,
+          y: col.impactY,
+          color: COLORS.wallAuroraRose,
+          life: 0.25,
+          maxLife: 0.25,
+          maxRadius: 50,
+        });
+        this._spawnPopup(
+          col.impactX,
+          col.impactY - 14,
+          restored ? `+${prismPoints} PRISM +SHIELD` : `+${prismPoints} PRISM x${this.comboMultiplier}`,
+          COLORS.wallAuroraRose
+        );
+        this.lighting.triggerIllumination("prismOrb", col.impactX, col.impactY);
+        this.particles.emitBurst(col.impactX, col.impactY, COLORS.wallAuroraRose, 24, 90, 260, 3.5);
+        this._advanceTimedChallenge(2);
+      }
       if (col.nearMisses > 0) {
+        this.nearMissCount += col.nearMisses;
         const missPoints = Math.round(
           PROGRESSION.nearMissPoints * col.nearMisses * this.difficulty.scoreMultiplier
         );
@@ -630,6 +687,12 @@
       const parMet =
         Boolean(this.difficulty.parTimeSeconds) &&
         this.elapsed <= this.difficulty.parTimeSeconds;
+      const nearMissMet =
+        Boolean(this.difficulty.objectiveNearMisses) &&
+        this.nearMissCount >= this.difficulty.objectiveNearMisses;
+      const padsMet =
+        Boolean(this.difficulty.objectivePads) &&
+        this.boostPadsUsed >= this.difficulty.objectivePads;
       const energyBonus = energyMet
         ? Math.round(PROGRESSION.objectiveEnergyBonus * this.difficulty.scoreMultiplier)
         : 0;
@@ -639,13 +702,21 @@
       const speedRunBonus = parMet
         ? Math.round(PROGRESSION.speedRunBonus * this.difficulty.scoreMultiplier)
         : 0;
+      const precisionBonus = nearMissMet
+        ? Math.round(PROGRESSION.precisionBonus * this.difficulty.scoreMultiplier)
+        : 0;
+      const boostMasterBonus = padsMet
+        ? Math.round(PROGRESSION.boostMasterBonus * this.difficulty.scoreMultiplier)
+        : 0;
 
       this.score +=
         500 * this.difficulty.scoreMultiplier +
         this.player.shields * 150 +
         energyBonus +
         cleanBonus +
-        speedRunBonus;
+        speedRunBonus +
+        precisionBonus +
+        boostMasterBonus;
 
       this.audio.playVictory();
       this.particles.emitBurst(this.player.x, this.player.y, COLORS.wallCyan, 28, 100, 320, 3.6);
@@ -653,6 +724,12 @@
       this._syncHud();
 
       let objectiveSummary = `ENERGY: ${this.energyCollected}/${this.difficulty.objectiveEnergy} ${energyMet ? "✓" : ""} • ${cleanRun ? "CLEAN RUN ✓" : "HULL INTACT ✓"}`;
+      if (this.difficulty.objectiveNearMisses) {
+        objectiveSummary += ` • CLOSE CALLS ${Math.min(this.nearMissCount, this.difficulty.objectiveNearMisses)}/${this.difficulty.objectiveNearMisses} ${nearMissMet ? "✓" : ""}`;
+      }
+      if (this.difficulty.objectivePads) {
+        objectiveSummary += ` • PADS ${Math.min(this.boostPadsUsed, this.difficulty.objectivePads)}/${this.difficulty.objectivePads} ${padsMet ? "✓" : ""}`;
+      }
       if (this.difficulty.parTimeSeconds) {
         objectiveSummary += ` • PAR ${this.difficulty.parTimeSeconds}s ${parMet ? "✓" : ""}`;
       }
@@ -661,7 +738,9 @@
       const levelTitle =
         this.difficulty.label === "LEVEL 1" ||
         this.difficulty.label === "LEVEL 2" ||
-        this.difficulty.label === "LEVEL 3"
+        this.difficulty.label === "LEVEL 3" ||
+        this.difficulty.label === "LEVEL 4" ||
+        this.difficulty.label === "LEVEL 5"
           ? `${this.difficulty.label} CLEARED`
           : "SECTOR CLEARED";
 
@@ -826,6 +905,31 @@
       if (this.lighting.isInBlackoutZone()) {
         return "⚠ LIMITED VISIBILITY ZONE — FOLLOW HEADLIGHT & GLOWING HAZARDS";
       }
+      if (this.difficulty.levelTheme === "level4") {
+        const zone = this.lighting.getActiveZone();
+        if (zone === "EMBER GLOW") {
+          return "🔥 EMBER GLOW — THREAD THE FORGE PINCERS & COLLECT PRISM ORBS";
+        }
+        if (this.distance < 150) {
+          return "LEVEL 4: SOLAR FORGE — GRAZE HAZARDS CLOSELY FOR PRECISION BONUS";
+        }
+        if (this.distance >= 1320) {
+          return "APPROACHING LEVEL 4 EXIT GATE — HOLD LINE";
+        }
+        return "";
+      }
+      if (this.difficulty.levelTheme === "level5") {
+        if (this.distance < 150) {
+          return "LEVEL 5: AURORA SANCTUARY — RIDE BOOST PADS & GATHER PRISM ORBS";
+        }
+        if (this.distance >= 1460) {
+          return "APPROACHING AURORA EXIT GATE — ENJOY THE GLIDE";
+        }
+        if (this.lighting.getActiveZone() === "AURORA FLOW") {
+          return "✨ AURORA FLOW — SMOOTH CORRIDOR RESONANCE ENGAGED";
+        }
+        return "";
+      }
       if (this.difficulty.levelTheme === "level3") {
         const zone = this.lighting.getActiveZone();
         if (zone === "PLASMA OVERLOAD") {
@@ -889,6 +993,10 @@
         objectiveEnergy: this.difficulty.objectiveEnergy,
         parTimeSeconds: this.difficulty.parTimeSeconds,
         elapsed: this.elapsed,
+        nearMisses: this.nearMissCount,
+        objectiveNearMisses: this.difficulty.objectiveNearMisses,
+        boostPadsUsed: this.boostPadsUsed,
+        objectivePads: this.difficulty.objectivePads,
         tipText: this._getContextualTip(),
       });
     }

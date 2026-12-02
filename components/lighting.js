@@ -22,8 +22,11 @@
       this.shadowZones = [];
       this.isBlackoutSector = false;
       this.isMultiZoneSector = false;
+      this.lightingMode = "standard";
       this.activeZone = "STANDARD";
       this.plasmaOverload = 0;
+      this.solarEmber = 0;
+      this.auroraPhase = 0;
       this.blackoutClock = 0;
       this.blackoutIntensity = 0;
       this.lightingClock = 0;
@@ -39,25 +42,43 @@
       this.blackoutClock = 0;
       this.blackoutIntensity = 0;
       this.plasmaOverload = 0;
+      this.solarEmber = 0;
+      this.auroraPhase = 0;
       this.lightingClock = 0;
-      this.isMultiZoneSector = difficulty?.levelTheme === "level3";
-      this.activeZone = this.isMultiZoneSector ? "CRYO-BRIGHT" : "STANDARD";
-      this.isBlackoutSector =
-        difficulty?.levelTheme === "level2" ||
-        difficulty?.levelTheme === "hyper";
 
-      // Level 2 & Hyper introduce deeper scrolling limited-visibility shadow bands
-      const bandStrength = this.isBlackoutSector ? 0.34 : 0.18;
+      const theme = difficulty?.levelTheme || "level1";
+      this.lightingMode = theme;
+      this.isMultiZoneSector = theme === "level3";
+      this.isBlackoutSector = theme === "level2" || theme === "hyper";
+      this.activeZone =
+        theme === "level3"
+          ? "CRYO-BRIGHT"
+          : theme === "level4"
+            ? "EMBER GLOW"
+            : theme === "level5"
+              ? "AURORA FLOW"
+              : "STANDARD";
+
+      // Level 2, Level 4, and Hyper use stronger scrolling shadow bands; Level 5 stays gentler
+      const bandStrength =
+        theme === "level2" || theme === "hyper"
+          ? 0.34
+          : theme === "level4"
+            ? 0.28
+            : theme === "level5"
+              ? 0.14
+              : 0.18;
       this.shadowZones = [
-        { y: -140, height: this.isBlackoutSector ? 220 : 170, intensity: bandStrength },
-        { y: 260, height: this.isBlackoutSector ? 230 : 190, intensity: bandStrength * 0.85 },
+        { y: -140, height: theme === "level5" ? 160 : 210, intensity: bandStrength },
+        { y: 260, height: theme === "level5" ? 170 : 220, intensity: bandStrength * 0.85 },
       ];
     }
 
     isInBlackoutZone() {
       return (
         (this.isBlackoutSector && this.blackoutIntensity > 0.35) ||
-        (this.isMultiZoneSector && this.activeZone === "SHADOW DRIFT")
+        (this.isMultiZoneSector && this.activeZone === "SHADOW DRIFT") ||
+        (this.lightingMode === "level4" && this.activeZone === "ECLIPSE")
       );
     }
 
@@ -105,6 +126,19 @@
           life: 2.1,
           maxLife: 2.1,
         });
+      } else if (type === "prismOrb") {
+        this.ambientLift = Math.max(this.ambientLift, 0.85);
+        this.flashes.push({
+          kind: "pulse",
+          x,
+          y,
+          radius: 50,
+          maxRadius: 650,
+          color: COLORS.wallAuroraIce,
+          alpha: 0.88,
+          life: 2.0,
+          maxLife: 2.0,
+        });
       } else if (type === "shield") {
         this.ambientLift = Math.max(this.ambientLift, 0.45);
         this.flashes.push({
@@ -151,7 +185,24 @@
       }
 
       // Periodic limited-visibility sections in Level 2 & Hyper; 3 distinct zones in Level 3
-      if (this.isMultiZoneSector) {
+      if (this.lightingMode === "level4") {
+        // Level 4: Solar Thermal Wave alternating between Ember Glow and focused Eclipse
+        this.blackoutClock = (this.blackoutClock + dt) % 10.0;
+        const inEclipse = this.blackoutClock >= 5.0 && this.blackoutClock <= 8.4;
+        this.activeZone = inEclipse ? "ECLIPSE" : "EMBER GLOW";
+        const targetBlackout = inEclipse ? 0.82 : 0;
+        const targetSolar = inEclipse ? 0 : 1;
+        this.blackoutIntensity += (targetBlackout - this.blackoutIntensity) * Math.min(1, dt * 2.2);
+        this.solarEmber += (targetSolar - this.solarEmber) * Math.min(1, dt * 2.2);
+        this.plasmaOverload = 0;
+      } else if (this.lightingMode === "level5") {
+        // Level 5: Gentle scenic Aurora Borealis brightness waves (easy-medium readability)
+        this.activeZone = "AURORA FLOW";
+        this.auroraPhase += dt * 1.4;
+        this.blackoutIntensity = 0;
+        this.plasmaOverload = 0;
+        this.solarEmber = 0;
+      } else if (this.isMultiZoneSector) {
         this.blackoutClock = (this.blackoutClock + dt) % 13.5;
         let targetBlackout = 0;
         let targetOverload = 0;
@@ -320,6 +371,7 @@
               boostPad: 74,
               orb: 58,
               superOrb: 74,
+              prismOrb: 82,
               shield: 62,
             };
             const radius = radiusMap[e.kind] || 58;
@@ -351,6 +403,27 @@
         overGrad.addColorStop(1, `rgba(0, 212, 255, ${(pulse * 0.6 * this.plasmaOverload).toFixed(3)})`);
         ctx.fillStyle = overGrad;
         ctx.fillRect(0, 0, this.width, this.height);
+      }
+
+      if (this.solarEmber > 0.04) {
+        const sPulse = 0.038 + 0.024 * Math.sin(this.lightingClock * 4.2);
+        const sGrad = ctx.createLinearGradient(0, 0, 0, this.height);
+        sGrad.addColorStop(0, `rgba(255, 77, 109, ${(sPulse * this.solarEmber).toFixed(3)})`);
+        sGrad.addColorStop(1, `rgba(255, 158, 0, ${(sPulse * 0.65 * this.solarEmber).toFixed(3)})`);
+        ctx.fillStyle = sGrad;
+        ctx.fillRect(0, 0, this.width, this.height);
+      }
+
+      if (this.lightingMode === "level5") {
+        // Drifting dual-band aurora glow across the tunnel
+        const waveY = this.height * (0.38 + 0.16 * Math.sin(this.auroraPhase * 0.7));
+        const aGrad = ctx.createLinearGradient(0, waveY - 140, 0, waveY + 140);
+        aGrad.addColorStop(0, "rgba(56, 189, 248, 0)");
+        aGrad.addColorStop(0.5, "rgba(110, 231, 183, 0.065)");
+        aGrad.addColorStop(0.75, "rgba(244, 114, 182, 0.045)");
+        aGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = aGrad;
+        ctx.fillRect(0, waveY - 140, this.width, 280);
       }
 
       if (!isMenu && player && player.alive) {
@@ -415,11 +488,15 @@
       const mid =
         this.boostBlend > 0.25
           ? `rgba(255, 42, 133, ${(0.04 * this.boostBlend).toFixed(3)})`
-          : this.isMultiZoneSector
-            ? "rgba(0, 255, 170, 0.045)"
-            : this.isBlackoutSector
-              ? "rgba(255, 184, 0, 0.038)"
-              : "rgba(0, 240, 255, 0.025)";
+          : this.lightingMode === "level4"
+            ? "rgba(255, 158, 0, 0.045)"
+            : this.lightingMode === "level5"
+              ? "rgba(244, 114, 182, 0.04)"
+              : this.isMultiZoneSector
+                ? "rgba(0, 255, 170, 0.045)"
+                : this.isBlackoutSector
+                  ? "rgba(255, 184, 0, 0.038)"
+                  : "rgba(0, 240, 255, 0.025)";
 
       tintGrad.addColorStop(0, cyan);
       tintGrad.addColorStop(0.55, mid);
@@ -447,6 +524,7 @@
         boostPad: "0, 240, 255",
         orb: "0, 240, 255",
         superOrb: "255, 184, 0",
+        prismOrb: "56, 189, 248",
         shield: "255, 42, 133",
       };
 

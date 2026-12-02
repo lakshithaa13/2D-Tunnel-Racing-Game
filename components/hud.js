@@ -227,12 +227,24 @@
       objectiveEnergy,
       parTimeSeconds,
       elapsed,
+      nearMisses,
+      objectiveNearMisses,
+      boostPadsUsed,
+      objectivePads,
       tipText,
     }) {
       if (!this.els.objectiveBar) return;
       const energyDone = energyCollected >= objectiveEnergy;
       const energyCheck = energyDone ? "✓" : "";
       let goalText = `GOAL: ${Math.floor(distance)}/${targetDistance} m • ⚡ ${energyCollected}/${objectiveEnergy} ${energyCheck}`;
+      if (objectiveNearMisses) {
+        const missDone = nearMisses >= objectiveNearMisses;
+        goalText += ` • CLOSE CALLS: ${Math.min(nearMisses, objectiveNearMisses)}/${objectiveNearMisses} ${missDone ? "✓" : ""}`;
+      }
+      if (objectivePads) {
+        const padsDone = boostPadsUsed >= objectivePads;
+        goalText += ` • PADS: ${Math.min(boostPadsUsed, objectivePads)}/${objectivePads} ${padsDone ? "✓" : ""}`;
+      }
       if (parTimeSeconds) {
         const remaining = Math.max(0, parTimeSeconds - elapsed);
         goalText += ` • PAR: ${remaining.toFixed(1)}s`;

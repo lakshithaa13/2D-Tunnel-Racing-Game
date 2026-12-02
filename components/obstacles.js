@@ -67,12 +67,16 @@
       const reactionFloor =
         this.difficulty.levelTheme === "level3"
           ? Math.max(265, scrollSpeed * 0.45)
-          : OBSTACLES.minPatternGapPx;
+          : this.difficulty.levelTheme === "level4"
+            ? Math.max(245, scrollSpeed * 0.43)
+            : OBSTACLES.minPatternGapPx;
       const minGap = this.difficulty.isIntroLevel
         ? 265
-        : this.difficulty.levelTheme === "level2"
-          ? 235
-          : reactionFloor;
+        : this.difficulty.levelTheme === "level5"
+          ? 265
+          : this.difficulty.levelTheme === "level2"
+            ? 235
+            : reactionFloor;
       const clamped = Math.max(minGap, baseGap);
       return clamped * (0.9 + Math.random() * 0.22);
     }
@@ -131,7 +135,7 @@
         e.x = bounds.centerX + e.offsetRatio * safeSpan;
       }
 
-      if (e.kind === "orb" || e.kind === "superOrb" || e.kind === "shield") {
+      if (e.kind === "orb" || e.kind === "superOrb" || e.kind === "prismOrb" || e.kind === "shield") {
         e.pulse = Math.sin(e.age * 6) * 2.5;
       }
     }
@@ -151,6 +155,14 @@
 
       if (this.difficulty.levelTheme === "level3") {
         return this._spawnLevel3Pattern(baseY, currentWave);
+      }
+
+      if (this.difficulty.levelTheme === "level4") {
+        return this._spawnLevel4Pattern(baseY, currentWave);
+      }
+
+      if (this.difficulty.levelTheme === "level5") {
+        return this._spawnLevel5Pattern(baseY, currentWave);
       }
 
       const patternCount = 6;
@@ -356,6 +368,130 @@
       this._addPickup(y - 110, Math.floor(Math.random() * TUNNEL.laneCount), false);
       this._addMovingBarrier(y - stagger, 1.4, Math.random() * Math.PI);
       return stagger + 40;
+    }
+
+    _spawnLevel4Pattern(y, wave) {
+      if (wave === 0) {
+        return this._patternForgePincer(y);
+      }
+
+      const pool = [
+        () => this._patternForgePincer(y),
+        () => this._patternThermalSlalom(y),
+        () => this._patternReactorGauntlet(y),
+        () => this._patternTwinSpireWeave(y),
+      ];
+      let idx = Math.floor(Math.random() * pool.length);
+      if (idx === this.lastPatternIndex) {
+        idx = (idx + 1) % pool.length;
+      }
+      this.lastPatternIndex = idx;
+      return pool[idx]();
+    }
+
+    _patternForgePincer(y) {
+      const openLane = Math.random() < 0.5 ? 0 : 2;
+      const stagger = 215;
+      this._addTunnelBlock(y, 1);
+      this._addGlowingSpire(y, openLane === 0 ? 2 : 0);
+      this._addPrismOrb(y - 12, openLane);
+      this._addMovingBarrier(y - stagger, 1.55, Math.random() * Math.PI);
+      this._addPickup(y - stagger + 95, 1, false);
+      return stagger + 45;
+    }
+
+    _patternThermalSlalom(y) {
+      const anchorLeft = Math.random() < 0.5;
+      const stagger = 210;
+      this._addBarrier(y, anchorLeft ? -0.58 : 0.58);
+      this._addPickup(y - 14, anchorLeft ? 2 : 0, Math.random() < 0.22);
+      this._addElectricGate(y - stagger, anchorLeft ? 1 : -1);
+      this._addBoostPad(y - stagger - 15, anchorLeft ? 0 : 2);
+      return stagger + 45;
+    }
+
+    _patternReactorGauntlet(y) {
+      const rewardLeft = Math.random() < 0.5;
+      this._addGlowingSpire(y, 1);
+      this._addSuperOrb(y - 10, rewardLeft ? 0 : 2);
+      this._addPickup(y - 10, rewardLeft ? 2 : 0, false);
+      this._addMovingHazard(y - 185);
+      this._addPickup(y - 255, 1, Math.random() < 0.2);
+      return 275;
+    }
+
+    _patternTwinSpireWeave(y) {
+      const leftSide = Math.random() < 0.5;
+      const stagger = 220;
+      this._addGlowingSpire(y, leftSide ? 0 : 2);
+      this._addPulseMine(y, leftSide ? 0.65 : -0.65);
+      this._addPickup(y - 8, 1, false);
+      this._addMovingBarrier(y - stagger, 1.6, Math.random() * Math.PI);
+      this._addPrismOrb(y - stagger - 95, leftSide ? 2 : 0);
+      return stagger + 115;
+    }
+
+    _spawnLevel5Pattern(y, wave) {
+      if (wave === 0) {
+        return this._patternSanctuaryBoostLane(y);
+      }
+
+      const pool = [
+        () => this._patternAuroraRibbon(y),
+        () => this._patternSanctuaryBoostLane(y),
+        () => this._patternGentleHorizonSlalom(y),
+        () => this._patternTwinOrbsAndMine(y),
+      ];
+      let idx = Math.floor(Math.random() * pool.length);
+      if (idx === this.lastPatternIndex) {
+        idx = (idx + 1) % pool.length;
+      }
+      this.lastPatternIndex = idx;
+      return pool[idx]();
+    }
+
+    _patternAuroraRibbon(y) {
+      const leftBlock = Math.random() < 0.5;
+      this._addTunnelBlock(y - 60, leftBlock ? 0 : 2);
+      this._addPickup(y, 1, false);
+      this._addPickup(y - 60, leftBlock ? 2 : 0, false);
+      this._addPrismOrb(y - 140, 1);
+      this._addTunnelBlock(y - 220, leftBlock ? 2 : 0);
+      this._addPickup(y - 220, leftBlock ? 0 : 2, false);
+      return 240;
+    }
+
+    _patternSanctuaryBoostLane(y) {
+      const anchorSide = Math.random() < 0.5 ? -1 : 1;
+      const openLane = anchorSide < 0 ? 2 : 0;
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const gentleWidth = Math.max(84, bounds.halfWidth * 0.86);
+
+      this._addBarrier(y, anchorSide * 0.6, gentleWidth);
+      this._addBoostPad(y - 12, openLane);
+      this._addPickup(y - 110, openLane, false);
+      this._addSuperOrb(y - 205, 1);
+      return 225;
+    }
+
+    _patternGentleHorizonSlalom(y) {
+      const stagger = 215;
+      const leftFirst = Math.random() < 0.5;
+      this._addGlowingSpire(y, leftFirst ? 0 : 2);
+      this._addPickup(y - 10, 1, false);
+      this._addGlowingSpire(y - stagger, leftFirst ? 2 : 0);
+      this._addBoostPad(y - stagger - 15, leftFirst ? 0 : 2);
+      return stagger + 45;
+    }
+
+    _patternTwinOrbsAndMine(y) {
+      const stagger = 205;
+      this._addPulseMine(y, 0);
+      this._addPickup(y - 8, 0, false);
+      this._addPickup(y - 8, 2, Math.random() < 0.28);
+      this._addMovingBarrier(y - stagger, 1.25, Math.random() * Math.PI);
+      this._addPrismOrb(y - stagger - 95, 1);
+      return stagger + 115;
     }
 
     _patternIntroArcOrbs(y) {
@@ -608,6 +744,21 @@
       this.entities.push(entity);
     }
 
+    _addPrismOrb(y, laneIndex) {
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const entity = {
+        kind: "prismOrb",
+        x: bounds.centerX,
+        y,
+        radius: 15,
+        laneIndex,
+        pulse: 0,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
+    }
+
     _addBoostPad(y, laneIndex) {
       const bounds = this.tunnel.getBoundsAtY(y);
       const entity = {
@@ -687,6 +838,7 @@
         hazardKind: null,
         collectedOrb: false,
         collectedSuperOrb: false,
+        collectedPrismOrb: false,
         collectedShield: false,
         hitBoostPad: false,
         nearMisses: 0,
@@ -746,8 +898,14 @@
         } else if (e.kind === "boostPad") {
           e.triggered = true;
           results.hitBoostPad = true;
-        } else if (e.kind === "orb" || e.kind === "superOrb" || e.kind === "shield") {
+        } else if (
+          e.kind === "orb" ||
+          e.kind === "superOrb" ||
+          e.kind === "prismOrb" ||
+          e.kind === "shield"
+        ) {
           if (e.kind === "shield") results.collectedShield = true;
+          else if (e.kind === "prismOrb") results.collectedPrismOrb = true;
           else if (e.kind === "superOrb") results.collectedSuperOrb = true;
           else results.collectedOrb = true;
           results.impactX = e.x;
@@ -770,7 +928,12 @@
         else if (e.kind === "glowingSpire") this._drawGlowingSpire(ctx, e, visibility);
         else if (e.kind === "tunnelBlock") this._drawTunnelBlock(ctx, e, visibility);
         else if (e.kind === "movingHazard") this._drawMovingHazard(ctx, e, visibility);
-        else if (e.kind === "orb" || e.kind === "superOrb" || e.kind === "shield") {
+        else if (
+          e.kind === "orb" ||
+          e.kind === "superOrb" ||
+          e.kind === "prismOrb" ||
+          e.kind === "shield"
+        ) {
           this._drawPickup(ctx, e, visibility);
         }
       }
@@ -846,15 +1009,28 @@
           ctx.lineTo(e.x, e.y - 5);
           ctx.lineTo(e.x + 10, e.y + 4);
           ctx.stroke();
-        } else if (e.kind === "orb" || e.kind === "superOrb" || e.kind === "shield") {
+        } else if (
+          e.kind === "orb" ||
+          e.kind === "superOrb" ||
+          e.kind === "prismOrb" ||
+          e.kind === "shield"
+        ) {
           ctx.fillStyle =
             e.kind === "shield"
               ? COLORS.wallMagenta
-              : e.kind === "superOrb"
-                ? COLORS.amber
-                : "#ffffff";
+              : e.kind === "prismOrb"
+                ? "#f472b6"
+                : e.kind === "superOrb"
+                  ? COLORS.amber
+                  : "#ffffff";
           ctx.beginPath();
-          ctx.arc(e.x, e.y, e.kind === "superOrb" ? 4.2 : 3.2, 0, Math.PI * 2);
+          ctx.arc(
+            e.x,
+            e.y,
+            e.kind === "prismOrb" ? 4.8 : e.kind === "superOrb" ? 4.2 : 3.2,
+            0,
+            Math.PI * 2
+          );
           ctx.fill();
         }
       }
@@ -1234,11 +1410,15 @@
       ctx.save();
       const isShield = e.kind === "shield";
       const isSuper = e.kind === "superOrb";
+      const isPrism = e.kind === "prismOrb";
+      const prismHue = isPrism ? Math.floor((e.age * 160) % 360) : 0;
       const color = isShield
         ? COLORS.wallMagenta
-        : isSuper
-          ? COLORS.amber
-          : COLORS.wallCyan;
+        : isPrism
+          ? `hsl(${prismHue}, 95%, 72%)`
+          : isSuper
+            ? COLORS.amber
+            : COLORS.wallCyan;
       const r = e.radius + (e.pulse || 0) * 0.45;
 
       ctx.globalAlpha = visibility;
@@ -1246,9 +1426,9 @@
 
       // Orbiting outer energy ring
       ctx.save();
-      ctx.rotate(e.age * (isSuper ? 4.8 : 3.2));
+      ctx.rotate(e.age * (isPrism ? 5.6 : isSuper ? 4.8 : 3.2));
       ctx.strokeStyle = color;
-      ctx.lineWidth = isSuper ? 1.8 : 1.4;
+      ctx.lineWidth = isPrism ? 2.1 : isSuper ? 1.8 : 1.4;
       ctx.setLineDash([5, 5]);
       ctx.beginPath();
       ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
@@ -1257,12 +1437,14 @@
 
       // Core orb halo
       ctx.shadowColor = color;
-      ctx.shadowBlur = (isSuper ? 22 : 18) * visibility;
+      ctx.shadowBlur = (isPrism ? 24 : isSuper ? 22 : 18) * visibility;
       ctx.fillStyle = isShield
         ? "rgba(255, 42, 133, 0.28)"
-        : isSuper
-          ? "rgba(255, 184, 0, 0.30)"
-          : "rgba(0, 240, 255, 0.28)";
+        : isPrism
+          ? `hsla(${prismHue}, 95%, 64%, 0.34)`
+          : isSuper
+            ? "rgba(255, 184, 0, 0.30)"
+            : "rgba(0, 240, 255, 0.28)";
       ctx.strokeStyle = color;
       ctx.lineWidth = 2.2;
 
@@ -1274,11 +1456,12 @@
       // Rotating inner diamond glint
       ctx.rotate(-e.age * 4.5);
       ctx.fillStyle = "#ffffff";
+      const glintR = isPrism ? 7.5 : isSuper ? 6.5 : 5;
       ctx.beginPath();
-      ctx.moveTo(0, isSuper ? -6.5 : -5);
-      ctx.lineTo(isSuper ? 6.5 : 5, 0);
-      ctx.lineTo(0, isSuper ? 6.5 : 5);
-      ctx.lineTo(isSuper ? -6.5 : -5, 0);
+      ctx.moveTo(0, -glintR);
+      ctx.lineTo(glintR, 0);
+      ctx.lineTo(0, glintR);
+      ctx.lineTo(-glintR, 0);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
