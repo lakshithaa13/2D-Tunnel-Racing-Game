@@ -1,9 +1,9 @@
 /**
- * Player entity controller: manages positioning, physical dimensions, steering,
- * boost energy, shield/invulnerability state, and delegates 2D sprite rendering.
+ * Player entity controller: manages positioning, physical dimensions, smooth
+ * lane-to-lane steering, strict boundary clamping, boost/shield state, and sprite rendering.
  */
 (function (TG) {
-  const { COLORS, PLAYER } = TG.CONFIG;
+  const { COLORS, PLAYER, TUNNEL } = TG.CONFIG;
 
   class Player {
     constructor(canvasWidth, canvasHeight) {
@@ -28,6 +28,8 @@
       this.animTime = 0;
       this.boost = 100;
       this.braking = false;
+      this.targetLane = Math.floor(TUNNEL.laneCount / 2);
+      this._laneSnapActive = false;
       this.maxShields = difficulty.maxShields;
       this.shields = difficulty.maxShields;
       this.invulnTimer = 0;
@@ -36,8 +38,10 @@
     }
 
     setPosition(x, y) {
-      this.x = x;
-      this.y = y;
+      const halfW = Math.max(this.radius, this.width * 0.5);
+      const halfH = this.height * 0.5;
+      this.x = Math.max(halfW, Math.min(this.canvasWidth - halfW, x));
+      this.y = Math.max(halfH, Math.min(this.canvasHeight - halfH, y));
     }
 
     getBounds() {
@@ -59,7 +63,7 @@
       this.braking = input.isBraking;
 
       this._updateTimers(dt);
-      this._updateMovement(dt, input);
+      this._updateMovement(dt, input, tunnel);
       const boosting = this._updateBoost(dt, input);
       this._emitThrusterParticles(particles, forwardSpeed, boosting);
       const hitWall = this._constrainToTunnel(tunnel);
@@ -76,19 +80,54 @@
       }
     }
 
-    _updateMovement(dt, input) {
+    _updateMovement(dt, input, tunnel) {
       const axis = input.steerAxis;
+      const laneStep = input.consumeLaneStep();
+
       if (axis !== 0) {
-        this.vx += axis * PLAYER.steerAccel * dt;
-      } else {
-        this.vx -= this.vx * Math.min(1, PLAYER.steerFriction * dt);
+        // Manual continuous steering cancels any active lane snap
+        this._laneSnapActive = false;
+        const reversing = this.vx !== 0 && Math.sign(axis) !== Math.sign(this.vx);
+        const accel = PLAYER.steerAccel * (reversing ? PLAYER.counterSteerMultiplier : 1);
+        this.vx += axis * accel * dt;
+      } else if (laneStep !== 0) {
+        const currentLane = tunnel.getNearestLaneIndex(this.x, this.y);
+        this.targetLane = Math.max(
+          0,
+          Math.min(TUNNEL.laneCount - 1, currentLane + laneStep)
+        );
+        this._laneSnapActive = true;
       }
 
-      this.vx = Math.max(-PLAYER.maxSteerSpeed, Math.min(PLAYER.maxSteerSpeed, this.vx));
-      this.x += this.vx * dt;
+      if (this._laneSnapActive && axis === 0) {
+        const lanes = tunnel.getLaneCentersAtY(this.y);
+        const targetX = lanes[this.targetLane] ?? this.x;
+        const deltaX = targetX - this.x;
+
+        if (Math.abs(deltaX) <= 2) {
+          this.x = targetX;
+          this.vx *= Math.exp(-PLAYER.steerFriction * dt);
+          this._laneSnapActive = false;
+        } else {
+          const desiredVx = Math.max(
+            -PLAYER.maxSteerSpeed,
+            Math.min(PLAYER.maxSteerSpeed, deltaX * PLAYER.laneSnapStiffness)
+          );
+          this.vx += (desiredVx - this.vx) * Math.min(1, dt * 18);
+          this.x += this.vx * dt;
+        }
+      } else {
+        if (axis === 0) {
+          // Frame-rate independent smooth damping when keys are released
+          this.vx *= Math.exp(-PLAYER.steerFriction * dt);
+          if (Math.abs(this.vx) < 2) this.vx = 0;
+        }
+        this.vx = Math.max(-PLAYER.maxSteerSpeed, Math.min(PLAYER.maxSteerSpeed, this.vx));
+        this.x += this.vx * dt;
+      }
 
       const targetAngle = (this.vx / PLAYER.maxSteerSpeed) * PLAYER.maxBankAngle;
-      this.bankAngle += (targetAngle - this.bankAngle) * Math.min(1, dt * 14);
+      this.bankAngle += (targetAngle - this.bankAngle) * Math.min(1, dt * 15);
     }
 
     _updateBoost(dt, input) {
@@ -115,19 +154,35 @@
 
     _constrainToTunnel(tunnel) {
       const bounds = tunnel.getBoundsAtY(this.y);
-      const minX = bounds.left + this.radius;
-      const maxX = bounds.right - this.radius;
+      const halfCraft = Math.max(this.radius, this.width * 0.5) + TUNNEL.wallPadding;
+      const halfH = this.height * 0.5;
 
-      if (this.x < minX) {
-        this.x = minX;
-        this.vx = Math.abs(this.vx) * 0.45 + 90;
-        return true;
+      // Keep vertical position strictly inside playable canvas
+      this.y = Math.max(halfH, Math.min(this.canvasHeight - halfH, this.y));
+
+      const minX = Math.max(halfCraft, bounds.left + halfCraft);
+      const maxX = Math.min(this.canvasWidth - halfCraft, bounds.right - halfCraft);
+
+      if (minX >= maxX) {
+        this.x = (minX + maxX) * 0.5;
+        this.vx = 0;
+        return false;
       }
 
-      if (this.x > maxX) {
+      if (this.x <= minX) {
+        const hitLeft = this.x < minX - 0.5 || this.vx < -20;
+        this.x = minX;
+        if (this.vx < 0) this.vx = 0;
+        this._laneSnapActive = false;
+        return hitLeft;
+      }
+
+      if (this.x >= maxX) {
+        const hitRight = this.x > maxX + 0.5 || this.vx > 20;
         this.x = maxX;
-        this.vx = -Math.abs(this.vx) * 0.45 - 90;
-        return true;
+        if (this.vx > 0) this.vx = 0;
+        this._laneSnapActive = false;
+        return hitRight;
       }
 
       return false;

@@ -29,6 +29,7 @@ A modular, pure 2D HTML5 Canvas tunnel racing game featuring a dark futuristic i
 ## Controls
 
 - **Steer:** `A` / `D` or `←` / `→`
+- **Quick Lane Step:** `Q` / `E`
 - **Boost:** `Space`, `W`, or `↑`
 - **Brake:** `S` or `↓`
 - **Pause / Resume:** `P` or `Esc`

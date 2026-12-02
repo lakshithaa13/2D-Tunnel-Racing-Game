@@ -142,6 +142,33 @@
       return { left: 100, right: this.width - 100, centerX: this.width / 2, halfWidth: 200 };
     }
 
+    getLaneCentersAtY(y, laneCount = TUNNEL.laneCount) {
+      const bounds = this.getBoundsAtY(y);
+      const totalWidth = bounds.right - bounds.left;
+      const laneWidth = totalWidth / laneCount;
+      const lanes = [];
+
+      for (let i = 0; i < laneCount; i++) {
+        lanes.push(bounds.left + laneWidth * (i + 0.5));
+      }
+      return lanes;
+    }
+
+    getNearestLaneIndex(x, y, laneCount = TUNNEL.laneCount) {
+      const lanes = this.getLaneCentersAtY(y, laneCount);
+      let bestIndex = 0;
+      let bestDist = Infinity;
+
+      for (let i = 0; i < lanes.length; i++) {
+        const dist = Math.abs(x - lanes[i]);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIndex = i;
+        }
+      }
+      return bestIndex;
+    }
+
     render(ctx, boostActive) {
       if (this.slices.length < 2) return;
 
@@ -176,17 +203,25 @@
         }
       }
 
-      // Dashed center racing line
-      ctx.strokeStyle = COLORS.tunnelCenterLine;
-      ctx.lineWidth = 2;
-      ctx.setLineDash([18, 22]);
-      ctx.beginPath();
-      ctx.moveTo(this.slices[0].centerX, this.slices[0].y);
-      for (let i = 1; i < this.slices.length; i++) {
-        ctx.lineTo(this.slices[i].centerX, this.slices[i].y);
+      // Scrolling dashed lane dividers (dividing tunnel into TUNNEL.laneCount lanes)
+      const laneCount = TUNNEL.laneCount;
+      ctx.strokeStyle = boostActive ? "rgba(0, 240, 255, 0.22)" : COLORS.tunnelCenterLine;
+      ctx.lineWidth = 1.8;
+
+      for (let lane = 1; lane < laneCount; lane++) {
+        const offsetRatio = -1 + (2 * lane) / laneCount;
+        ctx.beginPath();
+        for (let i = 0; i < this.slices.length - 1; i++) {
+          const a = this.slices[i];
+          const b = this.slices[i + 1];
+          // Slice-anchored dashes scroll naturally with tunnel speed
+          if (a.index % 4 < 2) {
+            ctx.moveTo(a.centerX + a.halfWidth * offsetRatio, a.y);
+            ctx.lineTo(b.centerX + b.halfWidth * offsetRatio, b.y);
+          }
+        }
+        ctx.stroke();
       }
-      ctx.stroke();
-      ctx.setLineDash([]);
 
       // 3. Glowing tunnel walls (outer bloom + sharp core)
       this._drawWallPath(ctx, -1, COLORS.wallCyan, boostActive ? 18 : 12, 5, 0.28);

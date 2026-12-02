@@ -294,7 +294,12 @@
       this.particles.update(dt, this.currentSpeed);
 
       if (playerResult.hitWall) {
-        this._handleDamage(this.player.x, this.player.y, COLORS.wallCyan);
+        // Wall boundary scrape: emit sparks & slight speed drag without leaving playable corridor
+        this.currentSpeed = Math.max(
+          this.difficulty.baseSpeed * 0.85,
+          this.currentSpeed - 120 * dt
+        );
+        this.particles.emitBurst(this.player.x, this.player.y, COLORS.wallCyan, 3, 45, 130, 2.2);
       }
 
       if (this.state !== STATES.PLAYING) return;
