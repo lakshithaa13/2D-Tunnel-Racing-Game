@@ -2,7 +2,18 @@
  * Synchronizes HUD readouts, overlay screens, difficulty buttons, and persisted best score.
  */
 (function (TG) {
-  const { STATES, STORAGE_KEY_BEST } = TG.CONFIG;
+  const { STATES, DIFFICULTIES, STORAGE_KEY_BEST, STORAGE_KEY_PROGRESS, CAMPAIGN_KEYS } =
+    TG.CONFIG;
+
+  const PREREQUISITE_LEVEL = {
+    level2: "LEVEL 1",
+    level3: "LEVEL 2",
+    level4: "LEVEL 3",
+    level5: "LEVEL 4",
+    hyper: "LEVEL 5",
+  };
+
+  const RANK_ORDER = { "RANK S": 3, "RANK A": 2, "RANK B": 1 };
 
   class HUDManager {
     constructor() {
@@ -27,9 +38,15 @@
 
         titleScreen: document.getElementById("titleScreen"),
         pauseScreen: document.getElementById("pauseScreen"),
+        pauseLevelLabel: document.getElementById("pauseLevelLabel"),
         gameOverScreen: document.getElementById("gameOverScreen"),
+        gameOverLevelLabel: document.getElementById("gameOverLevelLabel"),
         victoryScreen: document.getElementById("victoryScreen"),
         titleBestScore: document.getElementById("titleBestScore"),
+        campaignBadge: document.getElementById("campaignProgressBadge"),
+        menuStatusMsg: document.getElementById("menuStatusMsg"),
+        startBtnText: document.getElementById("startButtonText"),
+        resetProgressBtn: document.getElementById("resetProgressButton"),
 
         finalScore: document.getElementById("finalScore"),
         finalDistance: document.getElementById("finalDistance"),
@@ -62,7 +79,123 @@
       };
 
       this.bestScore = this._loadBestScore();
+      this.progress = this._loadProgress();
       this.updateTitleBestScore();
+      this.refreshLevelSelector("level1");
+    }
+
+    _loadProgress() {
+      const fallback = { unlocked: ["level1"], cleared: {}, levelBest: {} };
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_PROGRESS);
+        if (!raw) return fallback;
+        const parsed = JSON.parse(raw);
+        const unlocked = Array.isArray(parsed.unlocked)
+          ? Array.from(new Set(["level1", ...parsed.unlocked])).filter((k) => Boolean(DIFFICULTIES[k]))
+          : ["level1"];
+        const cleared = parsed.cleared && typeof parsed.cleared === "object" ? parsed.cleared : {};
+        const levelBest = parsed.levelBest && typeof parsed.levelBest === "object" ? parsed.levelBest : {};
+        return { unlocked, cleared, levelBest };
+      } catch {
+        return fallback;
+      }
+    }
+
+    saveProgress() {
+      try {
+        localStorage.setItem(STORAGE_KEY_PROGRESS, JSON.stringify(this.progress));
+      } catch {
+        // Ignore storage quota errors in restricted modes
+      }
+    }
+
+    isLevelUnlocked(key) {
+      return this.progress.unlocked.includes(key);
+    }
+
+    unlockLevel(key) {
+      if (!key || !DIFFICULTIES[key]) return false;
+      if (!this.progress.unlocked.includes(key)) {
+        this.progress.unlocked.push(key);
+        this.saveProgress();
+        return true;
+      }
+      return false;
+    }
+
+    recordLevelClear(key, score, rankLabel) {
+      if (!key || !DIFFICULTIES[key]) return;
+      const prevRank = this.progress.cleared[key];
+      if (!prevRank || (RANK_ORDER[rankLabel] || 0) >= (RANK_ORDER[prevRank] || 0)) {
+        this.progress.cleared[key] = rankLabel || "CLEARED";
+      }
+      const rounded = Math.floor(score);
+      if (rounded > (this.progress.levelBest[key] || 0)) {
+        this.progress.levelBest[key] = rounded;
+      }
+      this.saveProgress();
+    }
+
+    resetProgress() {
+      this.progress = { unlocked: ["level1"], cleared: {}, levelBest: {} };
+      this.saveProgress();
+      this.refreshLevelSelector("level1");
+      this.setMenuStatus("PROGRESS RESET — COMPLETE LEVEL 1 TO UNLOCK NEXT SECTORS", false);
+    }
+
+    setMenuStatus(message, isWarn = false) {
+      if (!this.els.menuStatusMsg) return;
+      this.els.menuStatusMsg.textContent = message;
+      this.els.menuStatusMsg.classList.toggle("warn", Boolean(isWarn));
+    }
+
+    notifyLockedLevel(key) {
+      const btn = this.els.diffButtons.find((b) => b.dataset.difficulty === key);
+      if (btn) {
+        btn.classList.remove("locked-shake");
+        void btn.offsetWidth;
+        btn.classList.add("locked-shake");
+      }
+      const prereq = PREREQUISITE_LEVEL[key] || "PREVIOUS LEVEL";
+      const targetLabel = DIFFICULTIES[key]?.label || key.toUpperCase();
+      this.setMenuStatus(`LOCKED — COMPLETE ${prereq} TO UNLOCK ${targetLabel}`, true);
+    }
+
+    refreshLevelSelector(activeKey) {
+      for (const btn of this.els.diffButtons) {
+        const key = btn.dataset.difficulty;
+        const unlocked = this.isLevelUnlocked(key);
+        const rank = this.progress.cleared[key];
+        const statusEl = btn.querySelector(".diff-status");
+
+        btn.classList.toggle("active", unlocked && key === activeKey);
+        btn.classList.toggle("locked", !unlocked);
+        btn.classList.toggle("cleared", Boolean(rank));
+        btn.setAttribute("aria-disabled", String(!unlocked));
+
+        if (statusEl) {
+          statusEl.textContent = !unlocked ? "LOCKED" : rank ? `✓ ${rank}` : "OPEN";
+        }
+      }
+
+      if (this.els.startBtnText && DIFFICULTIES[activeKey]) {
+        this.els.startBtnText.textContent = `START ${DIFFICULTIES[activeKey].label}`;
+      }
+
+      if (this.els.campaignBadge) {
+        const clearedCount = CAMPAIGN_KEYS.filter((k) => Boolean(this.progress.cleared[k])).length;
+        const unlockedCount = CAMPAIGN_KEYS.filter((k) => this.isLevelUnlocked(k)).length;
+        this.els.campaignBadge.textContent =
+          clearedCount >= CAMPAIGN_KEYS.length
+            ? "CAMPAIGN: ALL 5 SECTORS CLEARED ✓"
+            : `CAMPAIGN: ${clearedCount}/5 CLEARED • ${unlockedCount}/5 OPEN`;
+      }
+
+      if (this.els.resetProgressBtn) {
+        const hasProgress =
+          this.progress.unlocked.length > 1 || Object.keys(this.progress.cleared).length > 0;
+        this.els.resetProgressBtn.classList.toggle("hidden", !hasProgress);
+      }
     }
 
     _loadBestScore() {
@@ -97,8 +230,22 @@
     }
 
     setDifficultyActive(key) {
-      for (const btn of this.els.diffButtons) {
-        btn.classList.toggle("active", btn.dataset.difficulty === key);
+      this.refreshLevelSelector(key);
+      const diff = DIFFICULTIES[key];
+      if (diff) {
+        const best = this.progress.levelBest[key];
+        const bestNote = best ? ` • SECTOR BEST: ${best}` : "";
+        this.setMenuStatus(
+          `${diff.label}: ${diff.subtitle || ""} (${diff.targetDistance}m)${bestNote}`,
+          false
+        );
+      }
+    }
+
+    updatePauseContext(label, subtitle, distance, targetDistance) {
+      if (this.els.pauseLevelLabel) {
+        const sub = subtitle ? ` // ${subtitle.toUpperCase()}` : "";
+        this.els.pauseLevelLabel.textContent = `${label}${sub} — ${Math.floor(distance)}/${targetDistance} m`;
       }
     }
 
@@ -206,7 +353,10 @@
       meter.classList.add("hud-damage-flash");
     }
 
-    showGameOver({ score, distance, topSpeedKmh, isNewRecord }) {
+    showGameOver({ score, distance, topSpeedKmh, isNewRecord, levelContext }) {
+      if (this.els.gameOverLevelLabel) {
+        this.els.gameOverLevelLabel.textContent = levelContext || "HULL INTEGRITY LOST";
+      }
       this.els.finalScore.textContent = String(Math.floor(score));
       this.els.finalDistance.textContent = `${Math.floor(distance)} m`;
       this.els.finalTopSpeed.textContent = `${Math.round(topSpeedKmh)} km/h`;

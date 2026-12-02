@@ -9,6 +9,8 @@ window.TunnelGame.CONFIG = {
   CANVAS_HEIGHT: 720,
   MAX_DPR: 2,
   STORAGE_KEY_BEST: "neon_tunnel_best_score_v1",
+  STORAGE_KEY_PROGRESS: "neon_tunnel_progress_v1",
+  CAMPAIGN_KEYS: ["level1", "level2", "level3", "level4", "level5"],
 
   TIMING: {
     maxDeltaSeconds: 0.05,
@@ -53,6 +55,7 @@ window.TunnelGame.CONFIG = {
   DIFFICULTIES: {
     level1: {
       label: "LEVEL 1",
+      subtitle: "Training Corridor",
       startingLevel: 1,
       isIntroLevel: true,
       levelTheme: "level1",
@@ -72,6 +75,7 @@ window.TunnelGame.CONFIG = {
     },
     level2: {
       label: "LEVEL 2",
+      subtitle: "Blackout Sector",
       startingLevel: 2,
       isIntroLevel: false,
       levelTheme: "level2",
@@ -91,6 +95,7 @@ window.TunnelGame.CONFIG = {
     },
     level3: {
       label: "LEVEL 3",
+      subtitle: "Cryo-Plasma Core",
       startingLevel: 3,
       isIntroLevel: false,
       levelTheme: "level3",
@@ -111,6 +116,7 @@ window.TunnelGame.CONFIG = {
     },
     level4: {
       label: "LEVEL 4",
+      subtitle: "Solar Forge",
       startingLevel: 4,
       isIntroLevel: false,
       levelTheme: "level4",
@@ -131,6 +137,7 @@ window.TunnelGame.CONFIG = {
     },
     level5: {
       label: "LEVEL 5",
+      subtitle: "Aurora Sanctuary",
       startingLevel: 5,
       isIntroLevel: false,
       isFinalLevel: true,
@@ -172,6 +179,7 @@ window.TunnelGame.CONFIG = {
     },
     hyper: {
       label: "HYPER",
+      subtitle: "Endless Reflex",
       startingLevel: 3,
       isIntroLevel: false,
       levelTheme: "hyper",

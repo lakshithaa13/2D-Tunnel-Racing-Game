@@ -96,7 +96,7 @@
         <div class="panel title-panel">
           <div class="panel-top-bar">
             <span class="status-dot"></span>
-            <span class="sys-tag">SECTOR 09 // 2D HYPER-CORRIDOR</span>
+            <span id="campaignProgressBadge" class="sys-tag">CAMPAIGN: 1 / 5 UNLOCKED</span>
             <span class="best-badge">BEST: <strong id="titleBestScore">000000</strong></span>
           </div>
 
@@ -111,38 +111,49 @@
             Thread the shifting cyber-corridor at hypersonic velocity. Dodge barriers, ride boost strips, and survive the surge.
           </p>
 
-          <!-- Difficulty Selector -->
-          <div class="difficulty-group" role="group" aria-label="Select Difficulty">
+          <!-- Level Selector -->
+          <div class="difficulty-group" role="group" aria-label="Select Level">
             <button class="diff-btn active" type="button" data-difficulty="level1">
               <span class="diff-name">LEVEL 1</span>
-              <span class="diff-desc">Beginner intro</span>
+              <span class="diff-desc">Training Corridor</span>
+              <span class="diff-status">OPEN</span>
             </button>
             <button class="diff-btn" type="button" data-difficulty="level2">
               <span class="diff-name">LEVEL 2</span>
-              <span class="diff-desc">Blackout sector</span>
+              <span class="diff-desc">Blackout Sector</span>
+              <span class="diff-status">LOCKED</span>
             </button>
             <button class="diff-btn" type="button" data-difficulty="level3">
               <span class="diff-name">LEVEL 3</span>
-              <span class="diff-desc">Cryo-plasma core</span>
+              <span class="diff-desc">Cryo-Plasma Core</span>
+              <span class="diff-status">LOCKED</span>
             </button>
             <button class="diff-btn" type="button" data-difficulty="level4">
               <span class="diff-name">LEVEL 4</span>
-              <span class="diff-desc">Solar forge</span>
+              <span class="diff-desc">Solar Forge</span>
+              <span class="diff-status">LOCKED</span>
             </button>
             <button class="diff-btn" type="button" data-difficulty="level5">
               <span class="diff-name">LEVEL 5</span>
-              <span class="diff-desc">Aurora sanctuary</span>
+              <span class="diff-desc">Aurora Sanctuary</span>
+              <span class="diff-status">LOCKED</span>
             </button>
             <button class="diff-btn" type="button" data-difficulty="hyper">
               <span class="diff-name">HYPER</span>
-              <span class="diff-desc">Extreme reflex</span>
+              <span class="diff-desc">Bonus Reflex</span>
+              <span class="diff-status">LOCKED</span>
             </button>
           </div>
+
+          <p id="menuStatusMsg" class="menu-status-msg" aria-live="polite">SELECT AN UNLOCKED SECTOR TO LAUNCH</p>
 
           <div class="cta-row">
             <button id="startButton" class="primary-btn" type="button">
               <span class="btn-glow"></span>
-              <span class="btn-text">START RACE</span>
+              <span id="startButtonText" class="btn-text">START LEVEL 1</span>
+            </button>
+            <button id="resetProgressButton" class="reset-progress-btn hidden" type="button">
+              RESET PROGRESS
             </button>
           </div>
 
@@ -160,7 +171,7 @@
       <!-- Pause Overlay -->
       <section id="pauseScreen" class="overlay-screen" aria-labelledby="pauseTitle" hidden>
         <div class="panel compact-panel">
-          <span class="sys-tag">SYSTEM SUSPENDED</span>
+          <span id="pauseLevelLabel" class="sys-tag">SYSTEM SUSPENDED</span>
           <h2 id="pauseTitle" class="panel-heading">RACE PAUSED</h2>
           <p class="panel-copy">Thrusters idling. Ready to re-engage corridor navigation.</p>
           <div class="stack-actions">
@@ -174,7 +185,7 @@
       <!-- Game Over Overlay -->
       <section id="gameOverScreen" class="overlay-screen" aria-labelledby="gameOverTitle" hidden>
         <div class="panel compact-panel">
-          <span class="sys-tag danger-tag">HULL INTEGRITY LOST</span>
+          <span id="gameOverLevelLabel" class="sys-tag danger-tag">HULL INTEGRITY LOST</span>
           <h2 id="gameOverTitle" class="panel-heading danger-text">RUN TERMINATED</h2>
           <div id="newRecordBadge" class="record-badge hidden">NEW HIGH SCORE</div>
 

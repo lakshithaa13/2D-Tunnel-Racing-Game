@@ -42,6 +42,8 @@
       this.hud.setDifficultyActive(this.difficultyKey);
 
       this.score = 0;
+      this.levelStartScore = 0;
+      this.campaignRun = false;
       this.level = 1;
       this.energyCollected = 0;
       this.nearMissCount = 0;
@@ -115,12 +117,17 @@
         onPauseToggle: () => this.togglePause(),
         onMuteToggle: () => this.toggleMute(),
         onStartOrRetry: () => {
-          if (
-            this.state === STATES.MENU ||
-            this.state === STATES.GAME_OVER ||
-            this.state === STATES.VICTORY
-          ) {
-            this.startGame();
+          if (this.state === STATES.MENU) {
+            this.startGame(false);
+          } else if (this.state === STATES.GAME_OVER) {
+            this.startGame(this.campaignRun);
+          } else if (this.state === STATES.VICTORY) {
+            const nextKey = this.difficulty.nextKey || this.difficulty.bonusKey;
+            if (nextKey) {
+              this.transitionToNextLevel(nextKey);
+            } else {
+              this.startGame(false);
+            }
           } else if (this.state === STATES.PAUSED) {
             this.resumeGame();
           }
@@ -133,17 +140,28 @@
         boostEl: document.getElementById("touchBoost"),
       });
 
-      document.getElementById("startButton")?.addEventListener("click", () => this.startGame());
-      document.getElementById("retryButton")?.addEventListener("click", () => this.startGame());
+      document.getElementById("startButton")?.addEventListener("click", () => this.startGame(false));
+      document.getElementById("retryButton")?.addEventListener("click", () => this.startGame(this.campaignRun));
       document.getElementById("victoryNextButton")?.addEventListener("click", () => {
-        const nextKey = this.difficulty.nextKey || this.difficulty.bonusKey || "level2";
-        this.transitionToNextLevel(nextKey);
+        const nextKey = this.difficulty.nextKey || this.difficulty.bonusKey;
+        if (nextKey) {
+          this.transitionToNextLevel(nextKey);
+        }
       });
-      document.getElementById("victoryPlayAgainButton")?.addEventListener("click", () => this.startGame());
-      document.getElementById("restartFromPauseButton")?.addEventListener("click", () => this.startGame());
+      document
+        .getElementById("victoryPlayAgainButton")
+        ?.addEventListener("click", () => this.startGame(this.campaignRun));
+      document
+        .getElementById("restartFromPauseButton")
+        ?.addEventListener("click", () => this.startGame(this.campaignRun));
       document.getElementById("resumeButton")?.addEventListener("click", () => this.resumeGame());
       document.getElementById("pauseButton")?.addEventListener("click", () => this.togglePause());
       document.getElementById("muteButton")?.addEventListener("click", () => this.toggleMute());
+      document.getElementById("resetProgressButton")?.addEventListener("click", () => {
+        this.audio.playClick();
+        this.hud.resetProgress();
+        this.setDifficulty("level1");
+      });
 
       const toMenu = () => this.showMenu();
       document.getElementById("quitToTitleButton")?.addEventListener("click", toMenu);
@@ -152,8 +170,14 @@
 
       for (const btn of this.hud.els.diffButtons) {
         btn.addEventListener("click", () => {
+          const key = btn.dataset.difficulty;
+          if (!this.hud.isLevelUnlocked(key)) {
+            this.audio.playLocked();
+            this.hud.notifyLockedLevel(key);
+            return;
+          }
           this.audio.playClick();
-          this.setDifficulty(btn.dataset.difficulty);
+          this.setDifficulty(key);
         });
       }
     }
@@ -165,9 +189,10 @@
 
     setDifficulty(key) {
       if (!DIFFICULTIES[key]) return;
-      this.difficultyKey = key;
-      this.difficulty = DIFFICULTIES[key];
-      this.hud.setDifficultyActive(key);
+      const safeKey = this.hud.isLevelUnlocked(key) ? key : "level1";
+      this.difficultyKey = safeKey;
+      this.difficulty = DIFFICULTIES[safeKey];
+      this.hud.setDifficultyActive(safeKey);
       if (this.state === STATES.MENU) {
         this.tunnel.reset(this.difficulty);
         this.lighting.reset(this.difficulty);
@@ -181,7 +206,11 @@
     }
 
     transitionToNextLevel(nextKey) {
-      if (!DIFFICULTIES[nextKey]) return;
+      if (!DIFFICULTIES[nextKey] || this.state === STATES.TRANSITION) return;
+      this.input.clearAll();
+      this.hud.unlockLevel(nextKey);
+      this.levelStartScore = this.score;
+      this.campaignRun = true;
       this.audio.playTransition();
       this.transitionTargetKey = nextKey;
       this.transitionTimer = this.transitionDuration;
@@ -196,6 +225,9 @@
 
     showMenu() {
       this.audio.playClick();
+      this.input.clearAll();
+      this.campaignRun = false;
+      this.levelStartScore = 0;
       this.shakeTimer = 0;
       this.impactVignetteTimer = 0;
       this.shockwaves.length = 0;
@@ -210,6 +242,7 @@
       this.finalSequenceTimer = 0;
       this.fireworkTimer = 0;
       this._pendingVictoryPayload = null;
+      this.hud.setDifficultyActive(this.difficultyKey);
       this.setState(STATES.MENU);
     }
 
@@ -217,9 +250,22 @@
       this.showMenu();
     }
 
-    startGame() {
+    startGame(preserveScore = false) {
+      if (!this.hud.isLevelUnlocked(this.difficultyKey)) {
+        this.audio.playLocked();
+        this.hud.notifyLockedLevel(this.difficultyKey);
+        return;
+      }
       this.audio.playStart();
-      this.score = 0;
+      this.input.clearAll();
+      this._lastTime = performance.now();
+      if (preserveScore) {
+        this.score = this.levelStartScore;
+      } else {
+        this.score = 0;
+        this.levelStartScore = 0;
+        this.campaignRun = this.difficultyKey === "level1";
+      }
       this.level = this.difficulty.startingLevel || 1;
       this.energyCollected = 0;
       this.nearMissCount = 0;
@@ -291,6 +337,13 @@
     togglePause() {
       if (this.state === STATES.PLAYING) {
         this.audio.playClick();
+        this.input.clearAll();
+        this.hud.updatePauseContext(
+          this.difficulty.label,
+          this.difficulty.subtitle,
+          this.distance,
+          this.difficulty.targetDistance
+        );
         this.setState(STATES.PAUSED);
       } else if (this.state === STATES.PAUSED) {
         this.resumeGame();
@@ -300,6 +353,7 @@
     resumeGame() {
       if (this.state !== STATES.PAUSED) return;
       this.audio.playClick();
+      this.input.clearAll();
       this._lastTime = performance.now();
       this.setState(STATES.PLAYING);
     }
@@ -381,7 +435,7 @@
         if (this.transitionTimer <= 0) {
           this.boosting = false;
           this.setDifficulty(this.transitionTargetKey);
-          this.startGame();
+          this.startGame(true);
         }
         return;
       }
@@ -827,11 +881,20 @@
 
       const isFinalVictory = Boolean(this.difficulty.isFinalLevel);
       const nextKey = this.difficulty.nextKey;
+      const unlockTarget = nextKey || this.difficulty.bonusKey;
+      const unlockedNew = unlockTarget ? this.hud.unlockLevel(unlockTarget) : false;
+      this.hud.recordLevelClear(this.difficultyKey, this.score, rankLabel);
+      this.hud.refreshLevelSelector(this.difficultyKey);
+      this.input.clearAll();
+
       const nextLabel = nextKey && DIFFICULTIES[nextKey]
         ? DIFFICULTIES[nextKey].label
         : this.difficulty.bonusKey && DIFFICULTIES[this.difficulty.bonusKey]
           ? `BONUS: ${DIFFICULTIES[this.difficulty.bonusKey].label} MODE`
           : null;
+      if (unlockedNew && unlockTarget && DIFFICULTIES[unlockTarget]) {
+        objectiveSummary += ` • ${DIFFICULTIES[unlockTarget].label} UNLOCKED ✓`;
+      }
       const levelTitle = isFinalVictory
         ? "FINAL VICTORY"
         : this.difficulty.label === "LEVEL 1" ||
@@ -947,6 +1010,7 @@
 
       if (!this.player.alive) {
         this.audio.playGameOver();
+        this.input.clearAll();
         this.state = STATES.GAME_OVER;
         const isNewRecord = this.hud.saveBestScore(this.score);
         this.hud.showGameOver({
@@ -954,6 +1018,7 @@
           distance: this.distance,
           topSpeedKmh: this.topSpeedKmh,
           isNewRecord,
+          levelContext: `${this.difficulty.label} // ${(this.difficulty.subtitle || "").toUpperCase()} — ${Math.floor(this.distance)}/${this.difficulty.targetDistance} m`,
         });
       } else {
         this.audio.playHit();

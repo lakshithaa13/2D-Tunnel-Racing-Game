@@ -511,12 +511,12 @@ body {
   color: var(--text-muted);
 }
 
-/* Difficulty Selector */
+/* Level Selector */
 .difficulty-group {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
-  margin-bottom: 20px;
+  margin-bottom: 10px;
 }
 
 .diff-btn {
@@ -524,8 +524,8 @@ body {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 3px;
-  padding: 10px 8px;
+  gap: 2px;
+  padding: 8px 6px;
   border-radius: 11px;
   background: rgba(12, 20, 40, 0.75);
   border: 1px solid rgba(140, 160, 196, 0.24);
@@ -533,7 +533,7 @@ body {
   transition: all 0.16s ease;
 }
 
-.diff-btn:hover {
+.diff-btn:hover:not(.locked) {
   border-color: rgba(0, 240, 255, 0.55);
   transform: translateY(-1px);
 }
@@ -544,21 +544,98 @@ body {
   box-shadow: 0 0 18px rgba(0, 240, 255, 0.22);
 }
 
+.diff-btn.cleared:not(.active) {
+  border-color: rgba(0, 255, 170, 0.36);
+}
+
+.diff-btn.locked {
+  cursor: not-allowed;
+  opacity: 0.48;
+  border-style: dashed;
+  border-color: rgba(140, 160, 196, 0.2);
+}
+
+.diff-btn.locked-shake {
+  animation: lockedShake 0.32s ease;
+  border-color: rgba(255, 59, 92, 0.65);
+}
+
 .diff-name {
   font-family: var(--font-mono);
-  font-size: 0.78rem;
+  font-size: 0.76rem;
   font-weight: 700;
   letter-spacing: 0.08em;
 }
 
 .diff-desc {
-  font-size: 0.72rem;
+  font-size: 0.7rem;
   color: var(--text-muted);
+}
+
+.diff-status {
+  margin-top: 2px;
+  font-family: var(--font-mono);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--cyan);
+}
+
+.diff-btn.cleared .diff-status {
+  color: #00ffaa;
+}
+
+.diff-btn.locked .diff-status {
+  color: var(--text-muted);
+}
+
+.menu-status-msg {
+  margin: 0 0 12px;
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  letter-spacing: 0.08em;
+  color: var(--text-muted);
+  min-height: 1.1em;
+}
+
+.menu-status-msg.warn {
+  color: var(--amber);
+}
+
+@keyframes lockedShake {
+  0%, 100% { transform: translateX(0); }
+  25% { transform: translateX(-4px); }
+  75% { transform: translateX(4px); }
 }
 
 /* Buttons */
 .cta-row {
-  margin-bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.reset-progress-btn {
+  cursor: pointer;
+  background: transparent;
+  border: none;
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  letter-spacing: 0.1em;
+  color: var(--text-muted);
+  text-decoration: underline;
+  opacity: 0.78;
+}
+
+.reset-progress-btn:hover {
+  color: var(--danger);
+  opacity: 1;
+}
+
+.reset-progress-btn.hidden {
+  display: none;
 }
 
 .primary-btn {

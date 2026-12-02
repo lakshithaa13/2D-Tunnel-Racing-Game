@@ -64,6 +64,11 @@
       this._playTone({ type: "sine", startFreq: 620, endFreq: 420, duration: 0.06, gain: 0.05 });
     }
 
+    playLocked() {
+      this.unlock();
+      this._playTone({ type: "triangle", startFreq: 180, endFreq: 115, duration: 0.09, gain: 0.07 });
+    }
+
     playPickup(isShield = false, comboMultiplier = 1) {
       if (isShield) {
         this._playTone({ type: "triangle", startFreq: 480, endFreq: 960, duration: 0.18, gain: 0.09 });
