@@ -341,7 +341,11 @@
         this.particles.update(dt, warpSpeed);
         this.lighting.update(dt, warpSpeed, true);
         if (progress > 0.5) {
-          this.tunnel.difficulty = DIFFICULTIES[this.transitionTargetKey];
+          const nextDiff = DIFFICULTIES[this.transitionTargetKey];
+          this.tunnel.difficulty = nextDiff;
+          this.lighting.isMultiZoneSector = nextDiff.levelTheme === "level3";
+          this.lighting.isBlackoutSector =
+            nextDiff.levelTheme === "level2" || nextDiff.levelTheme === "hyper";
         }
         this.hud.updateTransition(progress, DIFFICULTIES[this.transitionTargetKey].label);
 
@@ -520,6 +524,14 @@
           maxLife: 0.36,
           maxRadius: 78,
         });
+        this.shockwaves.push({
+          x: col.impactX,
+          y: col.impactY,
+          color: "#ffffff",
+          life: 0.22,
+          maxLife: 0.22,
+          maxRadius: 44,
+        });
         this._spawnPopup(
           col.impactX,
           col.impactY - 14,
@@ -546,6 +558,14 @@
         this.score += shieldPoints;
         this.audio.playPickup(true);
         this.hud.flashReward("score");
+        this.shockwaves.push({
+          x: col.impactX,
+          y: col.impactY,
+          color: COLORS.wallMagenta,
+          life: 0.34,
+          maxLife: 0.34,
+          maxRadius: 68,
+        });
         this._spawnPopup(
           col.impactX,
           col.impactY - 12,
