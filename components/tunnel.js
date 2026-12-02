@@ -1,7 +1,7 @@
 /**
  * Procedural 2D scrolling tunnel generator and renderer.
  * Maintains evenly spaced horizontal slices from top to bottom of the viewport
- * and renders futuristic walls, floor markings, neon borders, and 2D depth effects.
+ * and uses 2D Canvas transformations and shapes for speed-synchronized forward motion.
  */
 (function (TG) {
   const { COLORS, TUNNEL } = TG.CONFIG;
@@ -13,19 +13,46 @@
       this.segHeight = TUNNEL.segmentHeight;
       this.slices = [];
       this.generatedLength = 0;
-      this.parallaxOffset = 0;
+      this.scrollDistance = 0;
+      this.farParallaxOffset = 0;
+      this.midParallaxOffset = 0;
+      this.speedRatio = 1;
       this.difficulty = TG.CONFIG.DIFFICULTIES.overdrive;
       this.targetDrift = 0;
       this.currentDrift = 0;
       this.driftTimer = 0;
+
+      this.bgShapes = this._createBackgroundDetails(16);
       this.reset(this.difficulty);
+    }
+
+    _createBackgroundDetails(count) {
+      const shapes = [];
+      for (let i = 0; i < count; i++) {
+        const layer = i % 2 === 0 ? "far" : "mid";
+        shapes.push({
+          side: i % 4 < 2 ? -1 : 1,
+          edgeOffset: 18 + (i * 23) % 78,
+          y: (this.height / count) * i,
+          size: layer === "far" ? 10 + (i % 3) * 4 : 15 + (i % 4) * 5,
+          layer,
+          speedFactor: layer === "far" ? 0.22 : 0.48,
+          rotation: (i * 0.7) % (Math.PI * 2),
+          rotSpeed: (i % 2 === 0 ? 1 : -1) * (0.4 + (i % 3) * 0.25),
+          kind: i % 3, // 0: diamond, 1: hex-frame, 2: chevron-pylon
+        });
+      }
+      return shapes;
     }
 
     reset(difficulty) {
       this.difficulty = difficulty;
       this.slices = [];
       this.generatedLength = 0;
-      this.parallaxOffset = 0;
+      this.scrollDistance = 0;
+      this.farParallaxOffset = 0;
+      this.midParallaxOffset = 0;
+      this.speedRatio = 1;
       this.targetDrift = 0;
       this.currentDrift = 0;
       this.driftTimer = 1.5;
@@ -72,7 +99,9 @@
       };
     }
 
-    update(dt, scrollSpeed, distanceMeters) {
+    update(dt, scrollSpeed, distanceMeters, speedRatio = 1) {
+      this.speedRatio = speedRatio;
+
       // Smoothly shift long-term corridor drift
       this.driftTimer -= dt;
       if (this.driftTimer <= 0) {
@@ -82,7 +111,19 @@
       this.currentDrift += (this.targetDrift - this.currentDrift) * Math.min(1, dt * 1.4);
 
       const dy = scrollSpeed * dt;
-      this.parallaxOffset = (this.parallaxOffset + dy * 0.42) % 64;
+      this.scrollDistance += dy;
+      this.farParallaxOffset = (this.farParallaxOffset + dy * 0.22) % 96;
+      this.midParallaxOffset = (this.midParallaxOffset + dy * 0.48) % 64;
+
+      // Update moving background details synchronized with game speed
+      for (const shape of this.bgShapes) {
+        shape.y += dy * shape.speedFactor;
+        shape.rotation += shape.rotSpeed * dt * (0.7 + speedRatio * 0.45);
+        if (shape.y > this.height + 40) {
+          shape.y = -40;
+          shape.edgeOffset = 18 + Math.random() * 75;
+        }
+      }
 
       for (const slice of this.slices) {
         slice.y += dy;
@@ -174,48 +215,130 @@
       return bestIndex;
     }
 
-    render(ctx, boostActive) {
+    render(ctx, boostActive, speedRatio = this.speedRatio) {
       if (this.slices.length < 2) return;
 
       ctx.save();
-      this._drawBackdropGrid(ctx, boostActive);
-      this._drawSideWallBevels(ctx, -1, COLORS.wallCyan, boostActive);
-      this._drawSideWallBevels(ctx, 1, COLORS.wallMagenta, boostActive);
-      this._drawTunnelInterior(ctx, boostActive);
-      this._drawFloorMarkings(ctx, boostActive);
-      this._drawNeonBorders(ctx, boostActive);
+      this._drawBackdropGrid(ctx, boostActive, speedRatio);
+      this._drawMovingBackgroundDetails(ctx, boostActive, speedRatio);
+      this._drawSideWallBevels(ctx, -1, COLORS.wallCyan, boostActive, speedRatio);
+      this._drawSideWallBevels(ctx, 1, COLORS.wallMagenta, boostActive, speedRatio);
+      this._drawTunnelInterior(ctx, boostActive, speedRatio);
+      this._drawFloorMarkings(ctx, boostActive, speedRatio);
+      this._drawNeonBorders(ctx, boostActive, speedRatio);
       this._drawHorizonFade(ctx);
       ctx.restore();
     }
 
-    _drawBackdropGrid(ctx, boostActive) {
-      // Subtle dark outer void grid scrolling slower than the foreground track for parallax depth
+    _drawBackdropGrid(ctx, boostActive, speedRatio) {
+      // Two-layer parallax cyber grid in the outer dark void
       ctx.save();
-      ctx.strokeStyle = boostActive
-        ? "rgba(0, 240, 255, 0.065)"
-        : "rgba(0, 240, 255, 0.038)";
-      ctx.lineWidth = 1;
 
-      const step = 64;
-      for (let x = step; x < this.width; x += step) {
+      // Far layer (wider cells, slower scroll)
+      ctx.strokeStyle = "rgba(0, 240, 255, 0.025)";
+      ctx.lineWidth = 1;
+      const farStep = 96;
+      for (let x = farStep; x < this.width; x += farStep) {
         ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, this.height);
         ctx.stroke();
       }
-
-      for (let y = this.parallaxOffset - step; y < this.height; y += step) {
+      for (let y = this.farParallaxOffset - farStep; y < this.height; y += farStep) {
         ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(this.width, y);
         ctx.stroke();
       }
+
+      // Mid layer (brighter when moving faster)
+      const midAlpha = Math.min(0.09, 0.032 + speedRatio * 0.018);
+      ctx.strokeStyle = boostActive
+        ? `rgba(255, 42, 133, ${midAlpha})`
+        : `rgba(0, 240, 255, ${midAlpha})`;
+      const midStep = 64;
+      for (let x = midStep; x < this.width; x += midStep) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, this.height);
+        ctx.stroke();
+      }
+      for (let y = this.midParallaxOffset - midStep; y < this.height; y += midStep) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(this.width, y);
+        ctx.stroke();
+      }
+
       ctx.restore();
     }
 
-    _drawSideWallBevels(ctx, side, color, boostActive) {
+    _drawMovingBackgroundDetails(ctx, boostActive, speedRatio) {
+      // Rotating geometric nodes & speed-stretched pylons in the outer void
+      ctx.save();
+      const stretchY = 1 + Math.max(0, speedRatio - 1) * 0.25;
+
+      for (const shape of this.bgShapes) {
+        const bounds = this.getBoundsAtY(shape.y);
+        const anchorX =
+          shape.side < 0
+            ? bounds.left - 44 - shape.edgeOffset
+            : bounds.right + 44 + shape.edgeOffset;
+
+        if (anchorX < -30 || anchorX > this.width + 30) continue;
+
+        const isFar = shape.layer === "far";
+        const color = shape.side < 0 ? COLORS.wallCyan : COLORS.wallMagenta;
+
+        ctx.save();
+        ctx.translate(anchorX, shape.y);
+        ctx.scale(1, stretchY);
+        ctx.rotate(shape.rotation);
+        ctx.globalAlpha = (isFar ? 0.14 : 0.24) * (boostActive ? 1.35 : 1);
+        ctx.strokeStyle = color;
+        ctx.lineWidth = isFar ? 1.1 : 1.6;
+
+        const r = shape.size;
+        if (shape.kind === 0) {
+          // Rotating diamond frame
+          ctx.beginPath();
+          ctx.moveTo(0, -r);
+          ctx.lineTo(r * 0.75, 0);
+          ctx.lineTo(0, r);
+          ctx.lineTo(-r * 0.75, 0);
+          ctx.closePath();
+          ctx.stroke();
+        } else if (shape.kind === 1) {
+          // Hexagonal telemetry ring
+          ctx.beginPath();
+          for (let k = 0; k < 6; k++) {
+            const a = (k * Math.PI) / 3;
+            const px = Math.cos(a) * r;
+            const py = Math.sin(a) * r;
+            if (k === 0) ctx.moveTo(px, py);
+            else ctx.lineTo(px, py);
+          }
+          ctx.closePath();
+          ctx.stroke();
+        } else {
+          // Tech cross-node
+          ctx.beginPath();
+          ctx.moveTo(-r, 0);
+          ctx.lineTo(r, 0);
+          ctx.moveTo(0, -r);
+          ctx.lineTo(0, r);
+          ctx.stroke();
+          ctx.strokeRect(-r * 0.45, -r * 0.45, r * 0.9, r * 0.9);
+        }
+
+        ctx.restore();
+      }
+      ctx.restore();
+    }
+
+    _drawSideWallBevels(ctx, side, color, boostActive, speedRatio) {
       // Perspective-inspired outer trench bevel flanking each tunnel edge
-      const bevelOffset = 28;
+      const bevelOffset = 28 + Math.min(12, Math.max(0, speedRatio - 1) * 6);
       ctx.save();
 
       ctx.beginPath();
@@ -227,7 +350,7 @@
       }
       for (let i = this.slices.length - 1; i >= 0; i--) {
         const s = this.slices[i];
-        const depthScale = 0.72 + Math.max(0, Math.min(1, s.y / this.height)) * 0.45;
+        const depthScale = 0.72 + Math.max(0, Math.min(1, s.y / this.height)) * 0.48;
         const outerX = s.centerX + side * (s.halfWidth + bevelOffset * depthScale);
         ctx.lineTo(outerX, s.y);
       }
@@ -247,11 +370,11 @@
         if (s.index % 4 !== 0) continue;
 
         const progress = Math.max(0, Math.min(1, s.y / this.height));
-        const depthScale = 0.72 + progress * 0.45;
+        const depthScale = 0.72 + progress * 0.48;
         const innerX = s.centerX + side * s.halfWidth;
         const outerX = s.centerX + side * (s.halfWidth + bevelOffset * depthScale);
 
-        ctx.globalAlpha = (boostActive ? 0.36 : 0.22) * (0.4 + progress * 0.6);
+        ctx.globalAlpha = (boostActive ? 0.38 : 0.24) * (0.4 + progress * 0.6);
         ctx.beginPath();
         ctx.moveTo(innerX, s.y);
         ctx.lineTo(outerX, s.y - 10 * depthScale);
@@ -261,7 +384,7 @@
       ctx.restore();
     }
 
-    _drawTunnelInterior(ctx, boostActive) {
+    _drawTunnelInterior(ctx, boostActive, speedRatio) {
       ctx.save();
 
       ctx.beginPath();
@@ -284,12 +407,13 @@
       ctx.fillStyle = floorGrad;
       ctx.fill();
 
-      // Subtle glowing center energy channel
+      // Subtle glowing center energy channel + animated speed pulse
       ctx.clip();
+      const channelAlpha = Math.min(0.14, 0.04 + speedRatio * 0.025);
       ctx.strokeStyle = boostActive
-        ? "rgba(0, 240, 255, 0.11)"
-        : COLORS.tunnelFloorCenter;
-      ctx.lineWidth = 54;
+        ? `rgba(255, 42, 133, ${channelAlpha})`
+        : `rgba(0, 240, 255, ${channelAlpha})`;
+      ctx.lineWidth = 54 + Math.min(20, Math.max(0, speedRatio - 1) * 14);
       ctx.beginPath();
       ctx.moveTo(this.slices[0].centerX, this.slices[0].y);
       for (let i = 1; i < this.slices.length; i++) {
@@ -300,18 +424,20 @@
       ctx.restore();
     }
 
-    _drawFloorMarkings(ctx, boostActive) {
+    _drawFloorMarkings(ctx, boostActive, speedRatio) {
       ctx.save();
 
-      // 1. Perspective-weighted horizontal floor ribs
+      // 1. Perspective-weighted horizontal floor ribs with speed-synced pulse wave
+      const pulseWave = this.scrollDistance * 0.04;
       for (let i = 0; i < this.slices.length; i++) {
         const s = this.slices[i];
         if (s.index % 5 !== 0) continue;
 
         const depth = Math.max(0, Math.min(1, s.y / this.height));
-        ctx.globalAlpha = (boostActive ? 0.95 : 0.7) * (0.35 + depth * 0.65);
+        const waveGlow = 0.7 + 0.3 * Math.sin(s.index * 0.45 - pulseWave);
+        ctx.globalAlpha = (boostActive ? 0.98 : 0.74) * (0.35 + depth * 0.65) * waveGlow;
         ctx.strokeStyle = COLORS.tunnelRib;
-        ctx.lineWidth = 0.9 + depth * 1.1;
+        ctx.lineWidth = 0.9 + depth * 1.25;
         ctx.beginPath();
         ctx.moveTo(s.centerX - s.halfWidth + 5, s.y);
         ctx.lineTo(s.centerX + s.halfWidth - 5, s.y);
@@ -322,7 +448,7 @@
 
       // 2. Inner shoulder safety lines along left and right floor edges
       ctx.strokeStyle = COLORS.tunnelShoulderLine;
-      ctx.lineWidth = 1.3;
+      ctx.lineWidth = 1.4;
       for (const side of [-1, 1]) {
         ctx.beginPath();
         for (let i = 0; i < this.slices.length; i++) {
@@ -334,9 +460,13 @@
         ctx.stroke();
       }
 
-      // 3. Scrolling dashed lane dividers (dividing tunnel into TUNNEL.laneCount lanes)
+      // 3. Animated scrolling lane dividers (dash pattern elongates subtly with speed)
       const laneCount = TUNNEL.laneCount;
-      ctx.strokeStyle = boostActive ? "rgba(0, 240, 255, 0.28)" : COLORS.tunnelCenterLine;
+      const dashCycle = speedRatio > 1.35 ? 6 : 4;
+      const dashOn = speedRatio > 1.35 ? 4 : 2;
+      ctx.strokeStyle = boostActive
+        ? "rgba(0, 240, 255, 0.32)"
+        : `rgba(0, 240, 255, ${Math.min(0.28, 0.15 + speedRatio * 0.04)})`;
       ctx.lineWidth = 1.9;
 
       for (let lane = 1; lane < laneCount; lane++) {
@@ -345,7 +475,7 @@
         for (let i = 0; i < this.slices.length - 1; i++) {
           const a = this.slices[i];
           const b = this.slices[i + 1];
-          if (a.index % 4 < 2) {
+          if (a.index % dashCycle < dashOn) {
             ctx.moveTo(a.centerX + a.halfWidth * offsetRatio, a.y);
             ctx.lineTo(b.centerX + b.halfWidth * offsetRatio, b.y);
           }
@@ -353,45 +483,58 @@
         ctx.stroke();
       }
 
-      // 4. Scrolling directional floor chevrons in the center lane
-      ctx.lineWidth = 1.8;
+      // 4. Curve-aligned 2D transformed directional chevrons along the center lane
+      ctx.lineWidth = 1.9;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
-      for (let i = 0; i < this.slices.length; i++) {
+      for (let i = 1; i < this.slices.length - 1; i++) {
         const s = this.slices[i];
-        if (s.index % 12 !== 0) continue;
+        if (s.index % 10 !== 0) continue;
+
+        const prev = this.slices[i - 1];
+        const next = this.slices[i + 1];
+        const dx = prev.centerX - next.centerX;
+        const dy = prev.y - next.y; // negative (pointing upward)
+        const angle = Math.atan2(dx, -dy);
 
         const depth = Math.max(0, Math.min(1, s.y / this.height));
-        const chevronW = Math.min(24, s.halfWidth * 0.16) * (0.75 + depth * 0.35);
-        const chevronH = 8 + depth * 5;
+        const scale = 0.72 + depth * 0.45;
+        const stretchY = 1 + Math.max(0, speedRatio - 1) * 0.3;
+
+        ctx.save();
+        ctx.translate(s.centerX, s.y);
+        ctx.rotate(angle);
+        ctx.scale(scale, scale * stretchY);
 
         ctx.strokeStyle = boostActive
-          ? `rgba(255, 42, 133, ${0.18 + depth * 0.25})`
-          : `rgba(0, 240, 255, ${0.10 + depth * 0.18})`;
+          ? `rgba(255, 42, 133, ${0.22 + depth * 0.3})`
+          : `rgba(0, 240, 255, ${0.12 + depth * 0.22})`;
 
         ctx.beginPath();
-        ctx.moveTo(s.centerX - chevronW, s.y + chevronH);
-        ctx.lineTo(s.centerX, s.y);
-        ctx.lineTo(s.centerX + chevronW, s.y + chevronH);
+        ctx.moveTo(-20, 10);
+        ctx.lineTo(0, -2);
+        ctx.lineTo(20, 10);
         ctx.stroke();
+
+        ctx.restore();
       }
 
       ctx.restore();
     }
 
-    _drawNeonBorders(ctx, boostActive) {
-      // Multi-pass outer glow + vibrant core + specular white highlight
-      this._drawWallPath(ctx, -1, COLORS.wallCyan, boostActive ? 22 : 14, 6, 0.3);
+    _drawNeonBorders(ctx, boostActive, speedRatio) {
+      const glow = boostActive ? 22 : Math.min(20, 12 + speedRatio * 3);
+      this._drawWallPath(ctx, -1, COLORS.wallCyan, glow, 6, 0.3);
       this._drawWallPath(ctx, -1, COLORS.wallCyan, 0, 2.8, 0.96);
       this._drawWallPath(ctx, -1, COLORS.white, 0, 1, 0.55);
 
-      this._drawWallPath(ctx, 1, COLORS.wallMagenta, boostActive ? 22 : 14, 6, 0.3);
+      this._drawWallPath(ctx, 1, COLORS.wallMagenta, glow, 6, 0.3);
       this._drawWallPath(ctx, 1, COLORS.wallMagenta, 0, 2.8, 0.96);
       this._drawWallPath(ctx, 1, COLORS.white, 0, 1, 0.55);
 
-      // Scrolling neon border ticks for speed sensation
+      // Scrolling neon border ticks synchronized with tunnel speed
       ctx.save();
-      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      ctx.fillStyle = "rgba(255, 255, 255, 0.58)";
       for (let i = 0; i < this.slices.length; i++) {
         const s = this.slices[i];
         if (s.index % 4 === 0) {
@@ -405,7 +548,7 @@
     _drawHorizonFade(ctx) {
       // Soft atmospheric fade at top edge so incoming corridor emerges cleanly
       const fadeGrad = ctx.createLinearGradient(0, 0, 0, 68);
-      fadeGrad.addColorStop(0, "rgba(3, 6, 15, 0.88)");
+      fadeGrad.addColorStop(0, "rgba(3, 6, 15, 0.9)");
       fadeGrad.addColorStop(1, "rgba(3, 6, 15, 0)");
 
       ctx.fillStyle = fadeGrad;

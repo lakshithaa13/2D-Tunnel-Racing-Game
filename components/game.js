@@ -232,16 +232,22 @@
 
       if (this.state === STATES.MENU) {
         // Live animated backdrop behind the main menu
-        this.tunnel.update(dt, 280, 0);
-        this.particles.update(dt, 280);
+        const menuSpeed = 280;
+        const menuRatio = menuSpeed / this.difficulty.baseSpeed;
+        this.currentSpeed = menuSpeed;
+        this.tunnel.update(dt, menuSpeed, 0, menuRatio);
+        this.particles.update(dt, menuSpeed);
         this.boosting = false;
         return;
       }
 
       if (this.state === STATES.VICTORY) {
         // Gentle celebratory drift after clearing the sector
-        this.tunnel.update(dt, 180, this.distance);
-        this.particles.update(dt, 180);
+        const victorySpeed = 180;
+        const victoryRatio = victorySpeed / this.difficulty.baseSpeed;
+        this.currentSpeed = victorySpeed;
+        this.tunnel.update(dt, victorySpeed, this.distance, victoryRatio);
+        this.particles.update(dt, victorySpeed);
         return;
       }
 
@@ -289,7 +295,8 @@
         this.topSpeedKmh = speedKmh;
       }
 
-      this.tunnel.update(dt, this.currentSpeed, this.distance);
+      const speedRatio = this.currentSpeed / this.difficulty.baseSpeed;
+      this.tunnel.update(dt, this.currentSpeed, this.distance, speedRatio);
       this.obstacles.update(dt, this.currentSpeed, this.elapsed);
       this.particles.update(dt, this.currentSpeed);
 
@@ -399,14 +406,28 @@
       ctx.fillStyle = COLORS.voidBg;
       ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
 
-      // Camera shake offset during impacts
+      // Speed-synchronized 2D camera zoom & impact shake transformations
+      const speedRatio =
+        this.state === STATES.PLAYING
+          ? this.currentSpeed / this.difficulty.baseSpeed
+          : this.state === STATES.MENU
+            ? 0.8
+            : 1;
+      const fovZoom = 1 + Math.max(0, speedRatio - 1) * 0.025;
+      const anchorX = this.logicalWidth * 0.5;
+      const anchorY = this.logicalHeight * 0.78;
+
+      ctx.translate(anchorX, anchorY);
+      ctx.scale(fovZoom, fovZoom);
+      ctx.translate(-anchorX, -anchorY);
+
       if (this.shakeTimer > 0) {
         const mag = this.shakeIntensity * (this.shakeTimer / 0.25);
         ctx.translate((Math.random() - 0.5) * mag * 2, (Math.random() - 0.5) * mag * 2);
       }
 
-      this.particles.renderBackgroundStreaks(ctx, this.boosting ? 1.9 : 1);
-      this.tunnel.render(ctx, this.boosting);
+      this.particles.renderBackgroundStreaks(ctx, speedRatio);
+      this.tunnel.render(ctx, this.boosting, speedRatio);
 
       if (this.state !== STATES.MENU) {
         const remainingMeters = this.difficulty.targetDistance - this.distance;

@@ -86,16 +86,17 @@
       }
     }
 
-    renderBackgroundStreaks(ctx, boostFactor = 1) {
+    renderBackgroundStreaks(ctx, speedRatio = 1) {
       ctx.save();
       ctx.lineCap = "round";
+      const streakScale = Math.max(0.7, speedRatio);
       for (const star of this.stars) {
-        const boostAlpha = Math.min(0.7, star.alpha * (0.9 + boostFactor * 0.25));
+        const boostAlpha = Math.min(0.75, star.alpha * (0.75 + streakScale * 0.3));
         ctx.strokeStyle = `rgba(${star.tint}, ${boostAlpha})`;
-        ctx.lineWidth = boostFactor > 1.2 ? 1.7 : 1.3;
+        ctx.lineWidth = streakScale > 1.3 ? 1.8 : 1.3;
         ctx.beginPath();
         ctx.moveTo(star.x, star.y);
-        ctx.lineTo(star.x, star.y - star.len * boostFactor);
+        ctx.lineTo(star.x, star.y - star.len * streakScale);
         ctx.stroke();
       }
       ctx.restore();
