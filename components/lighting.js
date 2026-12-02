@@ -21,6 +21,9 @@
       this.flashes = [];
       this.shadowZones = [];
       this.isBlackoutSector = false;
+      this.isMultiZoneSector = false;
+      this.activeZone = "STANDARD";
+      this.plasmaOverload = 0;
       this.blackoutClock = 0;
       this.blackoutIntensity = 0;
       this.lightingClock = 0;
@@ -35,9 +38,13 @@
       this.ambientLift = 0;
       this.blackoutClock = 0;
       this.blackoutIntensity = 0;
+      this.plasmaOverload = 0;
       this.lightingClock = 0;
+      this.isMultiZoneSector = difficulty?.levelTheme === "level3";
+      this.activeZone = this.isMultiZoneSector ? "CRYO-BRIGHT" : "STANDARD";
       this.isBlackoutSector =
-        difficulty?.levelTheme === "level2" || difficulty?.levelTheme === "hyper";
+        difficulty?.levelTheme === "level2" ||
+        difficulty?.levelTheme === "hyper";
 
       // Level 2 & Hyper introduce deeper scrolling limited-visibility shadow bands
       const bandStrength = this.isBlackoutSector ? 0.34 : 0.18;
@@ -48,7 +55,14 @@
     }
 
     isInBlackoutZone() {
-      return this.isBlackoutSector && this.blackoutIntensity > 0.35;
+      return (
+        (this.isBlackoutSector && this.blackoutIntensity > 0.35) ||
+        (this.isMultiZoneSector && this.activeZone === "SHADOW DRIFT")
+      );
+    }
+
+    getActiveZone() {
+      return this.activeZone;
     }
 
     triggerIllumination(type, x, y) {
@@ -136,14 +150,33 @@
         this.ambientLift = Math.max(0, this.ambientLift - dt * 0.42);
       }
 
-      // Periodic limited-visibility sections in Level 2 & Hyper
-      if (this.isBlackoutSector) {
+      // Periodic limited-visibility sections in Level 2 & Hyper; 3 distinct zones in Level 3
+      if (this.isMultiZoneSector) {
+        this.blackoutClock = (this.blackoutClock + dt) % 13.5;
+        let targetBlackout = 0;
+        let targetOverload = 0;
+
+        if (this.blackoutClock < 4.5) {
+          this.activeZone = "CRYO-BRIGHT";
+        } else if (this.blackoutClock < 9.0) {
+          this.activeZone = "SHADOW DRIFT";
+          targetBlackout = 0.88;
+        } else {
+          this.activeZone = "PLASMA OVERLOAD";
+          targetOverload = 1;
+        }
+
+        this.blackoutIntensity += (targetBlackout - this.blackoutIntensity) * Math.min(1, dt * 2.4);
+        this.plasmaOverload += (targetOverload - this.plasmaOverload) * Math.min(1, dt * 2.4);
+      } else if (this.isBlackoutSector) {
         this.blackoutClock = (this.blackoutClock + dt) % 10.5;
         const inWindow = this.blackoutClock >= 4.2 && this.blackoutClock <= 7.8;
         const targetBlackout = inWindow ? 1 : 0;
         this.blackoutIntensity += (targetBlackout - this.blackoutIntensity) * Math.min(1, dt * 2.2);
+        this.plasmaOverload = 0;
       } else {
         this.blackoutIntensity = 0;
+        this.plasmaOverload = 0;
       }
 
       // Scroll dark visibility zones along the tunnel
@@ -251,9 +284,10 @@
         for (const s of tunnel.slices) {
           if (s.index % 8 !== 0) continue;
           const depth = Math.max(0.25, Math.min(1, s.y / this.height));
-          const wavePulse = this.isBlackoutSector
-            ? 0.65 + 0.35 * Math.sin(this.lightingClock * 3.4 - s.index * 0.3)
-            : 1;
+          const wavePulse =
+            this.isBlackoutSector || this.isMultiZoneSector
+              ? 0.65 + 0.35 * Math.sin(this.lightingClock * 3.4 - s.index * 0.3)
+              : 1;
           this._punchLight(lctx, s.centerX - s.halfWidth, s.y, 46, 0.48 * depth * wavePulse);
           this._punchLight(lctx, s.centerX + s.halfWidth, s.y, 46, 0.48 * depth * wavePulse);
         }
@@ -280,6 +314,7 @@
               barrier: 76,
               movingBarrier: 82,
               pulseMine: 72,
+              glowingSpire: 86,
               tunnelBlock: 72,
               movingHazard: 66,
               boostPad: 74,
@@ -306,8 +341,17 @@
       ctx.save();
       ctx.drawImage(this.lightCanvas, 0, 0);
 
-      // 5. Additive colored light bloom overlays (headlight tint & active flash rings)
+      // 5. Additive colored light bloom overlays (headlight tint, plasma overload & active flash rings)
       ctx.globalCompositeOperation = "lighter";
+
+      if (this.plasmaOverload > 0.04) {
+        const pulse = 0.04 + 0.03 * Math.sin(this.lightingClock * 5.5);
+        const overGrad = ctx.createLinearGradient(0, 0, 0, this.height);
+        overGrad.addColorStop(0, `rgba(0, 255, 170, ${(pulse * this.plasmaOverload).toFixed(3)})`);
+        overGrad.addColorStop(1, `rgba(0, 212, 255, ${(pulse * 0.6 * this.plasmaOverload).toFixed(3)})`);
+        ctx.fillStyle = overGrad;
+        ctx.fillRect(0, 0, this.width, this.height);
+      }
 
       if (!isMenu && player && player.alive) {
         this._drawHeadlightTint(ctx, player);
@@ -395,6 +439,7 @@
         movingBarrier: "255, 110, 64",
         electricGate: "217, 70, 239",
         pulseMine: "255, 42, 133",
+        glowingSpire: "0, 255, 170",
         tunnelBlock: "255, 107, 53",
         movingHazard: "255, 184, 0",
         boostPad: "0, 240, 255",

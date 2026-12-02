@@ -225,12 +225,19 @@
       targetDistance,
       energyCollected,
       objectiveEnergy,
+      parTimeSeconds,
+      elapsed,
       tipText,
     }) {
       if (!this.els.objectiveBar) return;
       const energyDone = energyCollected >= objectiveEnergy;
       const energyCheck = energyDone ? "✓" : "";
-      this.els.objectiveProgress.textContent = `GOAL: ${Math.floor(distance)}/${targetDistance} m • ⚡ ${energyCollected}/${objectiveEnergy} ${energyCheck}`;
+      let goalText = `GOAL: ${Math.floor(distance)}/${targetDistance} m • ⚡ ${energyCollected}/${objectiveEnergy} ${energyCheck}`;
+      if (parTimeSeconds) {
+        const remaining = Math.max(0, parTimeSeconds - elapsed);
+        goalText += ` • PAR: ${remaining.toFixed(1)}s`;
+      }
+      this.els.objectiveProgress.textContent = goalText;
       if (tipText) {
         this.els.objectiveTip.textContent = tipText;
         this.els.objectiveTip.style.display = "inline";

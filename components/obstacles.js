@@ -25,8 +25,8 @@
       this.scrollSincePattern = 0;
       this.requiredPatternGap = difficulty.isIntroLevel
         ? 110
-        : difficulty.levelTheme === "level2"
-          ? 250
+        : difficulty.levelTheme === "level2" || difficulty.levelTheme === "level3"
+          ? 260
           : 220;
       this.lastPatternIndex = -1;
       this.waveCount = 0;
@@ -41,7 +41,8 @@
       if (this.scrollSincePattern >= this.requiredPatternGap && remainingMeters > 55) {
         this.scrollSincePattern = 0;
         const extraDepth = this._spawnNextPattern();
-        this.requiredPatternGap = this._computePatternGap(elapsedSeconds) + extraDepth;
+        this.requiredPatternGap =
+          this._computePatternGap(elapsedSeconds, scrollSpeed) + extraDepth;
       }
 
       for (let i = this.entities.length - 1; i >= 0; i--) {
@@ -59,15 +60,19 @@
       }
     }
 
-    _computePatternGap(elapsedSeconds) {
+    _computePatternGap(elapsedSeconds, scrollSpeed = 420) {
       const difficultyScale = this.difficulty.spawnInterval / 0.88;
       const rampReduction = Math.min(95, elapsedSeconds * 1.35);
       const baseGap = OBSTACLES.basePatternGapPx * difficultyScale - rampReduction;
+      const reactionFloor =
+        this.difficulty.levelTheme === "level3"
+          ? Math.max(265, scrollSpeed * 0.45)
+          : OBSTACLES.minPatternGapPx;
       const minGap = this.difficulty.isIntroLevel
         ? 265
         : this.difficulty.levelTheme === "level2"
           ? 235
-          : OBSTACLES.minPatternGapPx;
+          : reactionFloor;
       const clamped = Math.max(minGap, baseGap);
       return clamped * (0.9 + Math.random() * 0.22);
     }
@@ -142,6 +147,10 @@
 
       if (this.difficulty.levelTheme === "level2") {
         return this._spawnLevel2Pattern(baseY, currentWave);
+      }
+
+      if (this.difficulty.levelTheme === "level3") {
+        return this._spawnLevel3Pattern(baseY, currentWave);
       }
 
       const patternCount = 6;
@@ -278,6 +287,74 @@
       this._addSuperOrb(y - 20, openLane);
       this._addMovingHazard(y - 165);
       return 185;
+    }
+
+    _spawnLevel3Pattern(y, wave) {
+      if (wave === 0) {
+        return this._patternSpireSlalom(y);
+      }
+
+      const pool = [
+        () => this._patternSpireSlalom(y),
+        () => this._patternMineAndBarrierCombo(y),
+        () => this._patternDualGateWeave(y),
+        () => this._patternPlasmaCorridor(y),
+        () => this._patternMovingCrossweave(y),
+      ];
+      let idx = Math.floor(Math.random() * pool.length);
+      if (idx === this.lastPatternIndex) {
+        idx = (idx + 1) % pool.length;
+      }
+      this.lastPatternIndex = idx;
+      return pool[idx]();
+    }
+
+    _patternSpireSlalom(y) {
+      const stagger = 205;
+      const leftFirst = Math.random() < 0.5;
+      this._addGlowingSpire(y, leftFirst ? 0 : 2);
+      this._addPickup(y - 10, 1, false);
+      this._addGlowingSpire(y - stagger, leftFirst ? 2 : 0);
+      this._addPickup(y - stagger, leftFirst ? 0 : 2, false);
+      return stagger + 35;
+    }
+
+    _patternMineAndBarrierCombo(y) {
+      const stagger = 210;
+      this._addPulseMine(y, -0.68);
+      this._addPulseMine(y, 0.68);
+      this._addSuperOrb(y - 15, 1);
+      this._addMovingBarrier(y - stagger, 1.55, Math.random() * Math.PI);
+      return stagger + 35;
+    }
+
+    _patternDualGateWeave(y) {
+      const anchorSide = Math.random() < 0.5 ? -1 : 1;
+      const openLane = anchorSide < 0 ? 2 : 0;
+      const stagger = 215;
+
+      this._addElectricGate(y, anchorSide);
+      this._addBoostPad(y - 18, openLane);
+      this._addGlowingSpire(y - stagger, openLane);
+      this._addPickup(y - stagger, 1, Math.random() < 0.25);
+      return stagger + 40;
+    }
+
+    _patternPlasmaCorridor(y) {
+      const openLane = 1;
+      this._addGlowingSpire(y, 0);
+      this._addGlowingSpire(y, 2);
+      this._addSuperOrb(y - 15, openLane);
+      this._addPickup(y - 145, Math.random() < 0.5 ? 0 : 2, Math.random() < 0.3);
+      return 165;
+    }
+
+    _patternMovingCrossweave(y) {
+      const stagger = 215;
+      this._addMovingHazard(y);
+      this._addPickup(y - 105, Math.floor(Math.random() * TUNNEL.laneCount), false);
+      this._addMovingBarrier(y - stagger, 1.5, Math.random() * Math.PI);
+      return stagger + 35;
     }
 
     _patternIntroArcOrbs(y) {
@@ -500,6 +577,21 @@
       this.entities.push(entity);
     }
 
+    _addGlowingSpire(y, laneIndex) {
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const entity = {
+        kind: "glowingSpire",
+        x: bounds.centerX,
+        y,
+        width: 30,
+        height: 58,
+        laneIndex,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
+    }
+
     _addSuperOrb(y, laneIndex) {
       const bounds = this.tunnel.getBoundsAtY(y);
       const entity = {
@@ -565,6 +657,17 @@
           poly: TG.Collision.octagonToPolygon(e.x, e.y, e.width - 2, e.height - 2, 7),
         };
       }
+      if (e.kind === "glowingSpire") {
+        return {
+          type: "poly",
+          poly: [
+            { x: e.x, y: e.y - e.height * 0.46 },
+            { x: e.x + e.width * 0.44, y: e.y },
+            { x: e.x, y: e.y + e.height * 0.46 },
+            { x: e.x - e.width * 0.44, y: e.y },
+          ],
+        };
+      }
       if (e.kind === "movingHazard" || e.kind === "pulseMine") {
         return { type: "circle", radius: e.radius - 2 };
       }
@@ -602,6 +705,7 @@
           e.kind === "movingBarrier" ||
           e.kind === "electricGate" ||
           e.kind === "tunnelBlock" ||
+          e.kind === "glowingSpire" ||
           e.kind === "movingHazard" ||
           e.kind === "pulseMine";
 
@@ -662,6 +766,7 @@
         else if (e.kind === "movingBarrier") this._drawMovingBarrier(ctx, e, visibility);
         else if (e.kind === "electricGate") this._drawElectricGate(ctx, e, visibility);
         else if (e.kind === "pulseMine") this._drawPulseMine(ctx, e, visibility);
+        else if (e.kind === "glowingSpire") this._drawGlowingSpire(ctx, e, visibility);
         else if (e.kind === "tunnelBlock") this._drawTunnelBlock(ctx, e, visibility);
         else if (e.kind === "movingHazard") this._drawMovingHazard(ctx, e, visibility);
         else if (e.kind === "orb" || e.kind === "superOrb" || e.kind === "shield") {
@@ -707,6 +812,16 @@
           ctx.beginPath();
           ctx.arc(e.x, e.y, 2.8, 0, Math.PI * 2);
           ctx.fill();
+        } else if (e.kind === "glowingSpire") {
+          ctx.strokeStyle = COLORS.wallEmerald;
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(e.x, e.y - 12);
+          ctx.lineTo(e.x + 6, e.y);
+          ctx.lineTo(e.x, e.y + 12);
+          ctx.lineTo(e.x - 6, e.y);
+          ctx.closePath();
+          ctx.stroke();
         } else if (e.kind === "tunnelBlock") {
           const half = e.width * 0.24;
           ctx.strokeStyle = "#ff9248";
@@ -873,6 +988,56 @@
       ctx.fillStyle = COLORS.amber;
       ctx.beginPath();
       ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    _drawGlowingSpire(ctx, e, visibility = 1) {
+      ctx.save();
+      ctx.globalAlpha = visibility;
+      ctx.translate(e.x, e.y);
+
+      const hw = e.width * 0.5;
+      const hh = e.height * 0.5;
+      const pulse = 0.75 + 0.25 * Math.sin(e.age * 7.5);
+
+      // Radiating cryo-plasma aura ring
+      ctx.strokeStyle = `rgba(0, 255, 170, ${(0.45 * pulse).toFixed(2)})`;
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.ellipse(0, 0, hw + 5, hh + 3, 0, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Tall diamond crystal spire silhouette
+      ctx.shadowColor = COLORS.wallEmerald;
+      ctx.shadowBlur = 20 * visibility;
+      ctx.fillStyle = "rgba(0, 255, 170, 0.22)";
+      ctx.strokeStyle = COLORS.wallEmerald;
+      ctx.lineWidth = 2.4;
+
+      ctx.beginPath();
+      ctx.moveTo(0, -hh);
+      ctx.lineTo(hw, 0);
+      ctx.lineTo(0, hh);
+      ctx.lineTo(-hw, 0);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner danger core
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = "#ff3b5c";
+      ctx.beginPath();
+      ctx.moveTo(0, -hh * 0.48);
+      ctx.lineTo(hw * 0.42, 0);
+      ctx.lineTo(0, hh * 0.48);
+      ctx.lineTo(-hw * 0.42, 0);
+      ctx.closePath();
+      ctx.fill();
+
+      ctx.fillStyle = "#ffffff";
+      ctx.beginPath();
+      ctx.arc(0, 0, 3.2, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }

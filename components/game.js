@@ -58,6 +58,13 @@
       this.shockwaves = [];
       this.floatingPopups = [];
       this.boosting = false;
+      this.timedChallenge = {
+        active: false,
+        stage: 0,
+        timer: 0,
+        collected: 0,
+        goal: 2,
+      };
       this.transitionTimer = 0;
       this.transitionDuration = 0.95;
       this.transitionTargetKey = "overdrive";
@@ -175,6 +182,7 @@
       this.particles.clear();
       this.shockwaves.length = 0;
       this.floatingPopups.length = 0;
+      this.timedChallenge.active = false;
       this.hud.updateTransition(0, DIFFICULTIES[nextKey].label);
       this.setState(STATES.TRANSITION);
     }
@@ -185,6 +193,7 @@
       this.impactVignetteTimer = 0;
       this.shockwaves.length = 0;
       this.floatingPopups.length = 0;
+      this.timedChallenge.active = false;
       this.particles.clear();
       this.tunnel.reset(this.difficulty);
       this.obstacles.reset(this.difficulty);
@@ -212,6 +221,10 @@
       this.impactVignetteTimer = 0;
       this.shockwaves.length = 0;
       this.floatingPopups.length = 0;
+      this.timedChallenge.active = false;
+      this.timedChallenge.stage = 0;
+      this.timedChallenge.timer = 0;
+      this.timedChallenge.collected = 0;
 
       this.particles.clear();
       this.tunnel.reset(this.difficulty);
@@ -225,16 +238,24 @@
 
       this.setState(STATES.PLAYING);
       const introBanner =
-        this.difficulty.levelTheme === "level2"
-          ? "LEVEL 2 // BLACKOUT SECTOR"
-          : this.difficulty.isIntroLevel
-            ? "LEVEL 1 // TRAINING CORRIDOR"
-            : `${this.difficulty.label} ENGAGED`;
+        this.difficulty.levelTheme === "level3"
+          ? "LEVEL 3 // CRYO-PLASMA CORE"
+          : this.difficulty.levelTheme === "level2"
+            ? "LEVEL 2 // BLACKOUT SECTOR"
+            : this.difficulty.isIntroLevel
+              ? "LEVEL 1 // TRAINING CORRIDOR"
+              : `${this.difficulty.label} ENGAGED`;
+      const bannerColor =
+        this.difficulty.levelTheme === "level3"
+          ? COLORS.wallEmerald
+          : this.difficulty.levelTheme === "level2"
+            ? COLORS.amber
+            : COLORS.wallCyan;
       this._spawnPopup(
         this.logicalWidth * 0.5,
         this.logicalHeight * 0.36,
         introBanner,
-        this.difficulty.levelTheme === "level2" ? COLORS.amber : COLORS.wallCyan,
+        bannerColor,
         1.45
       );
       this._syncHud();
@@ -375,6 +396,8 @@
         }
       }
 
+      this._updateTimedChallenges(dt);
+
       // Compute progressive forward velocity
       const baseCruise = Math.min(
         this.difficulty.maxSpeed,
@@ -472,6 +495,7 @@
         this._spawnPopup(col.impactX, col.impactY - 12, label, COLORS.amber);
         this.lighting.triggerIllumination("orb", col.impactX, col.impactY);
         this.particles.emitBurst(col.impactX, col.impactY, COLORS.wallCyan, 14, 70, 210, 3);
+        this._advanceTimedChallenge(1);
       }
       if (col.collectedSuperOrb) {
         this.energyCollected += 2;
@@ -504,6 +528,7 @@
         );
         this.lighting.triggerIllumination("superOrb", col.impactX, col.impactY);
         this.particles.emitBurst(col.impactX, col.impactY, COLORS.amber, 22, 85, 250, 3.4);
+        this._advanceTimedChallenge(2);
       }
       if (col.nearMisses > 0) {
         const missPoints = Math.round(
@@ -539,6 +564,7 @@
           movingBarrier: "#ff7847",
           electricGate: "#e879f9",
           pulseMine: COLORS.wallMagenta,
+          glowingSpire: COLORS.wallEmerald,
           tunnelBlock: "#ff6b35",
           movingHazard: COLORS.amber,
         };
@@ -581,29 +607,41 @@
 
       const energyMet = this.energyCollected >= this.difficulty.objectiveEnergy;
       const cleanRun = this.player.shields === this.player.maxShields;
+      const parMet =
+        Boolean(this.difficulty.parTimeSeconds) &&
+        this.elapsed <= this.difficulty.parTimeSeconds;
       const energyBonus = energyMet
         ? Math.round(PROGRESSION.objectiveEnergyBonus * this.difficulty.scoreMultiplier)
         : 0;
       const cleanBonus = cleanRun
         ? Math.round(PROGRESSION.cleanRunBonus * this.difficulty.scoreMultiplier)
         : 0;
+      const speedRunBonus = parMet
+        ? Math.round(PROGRESSION.speedRunBonus * this.difficulty.scoreMultiplier)
+        : 0;
 
       this.score +=
         500 * this.difficulty.scoreMultiplier +
         this.player.shields * 150 +
         energyBonus +
-        cleanBonus;
+        cleanBonus +
+        speedRunBonus;
 
       this.audio.playVictory();
       this.particles.emitBurst(this.player.x, this.player.y, COLORS.wallCyan, 28, 100, 320, 3.6);
       this.particles.emitBurst(this.player.x, this.player.y, COLORS.amber, 22, 80, 260, 3.2);
       this._syncHud();
 
-      const objectiveSummary = `ENERGY: ${this.energyCollected}/${this.difficulty.objectiveEnergy} ${energyMet ? "✓" : ""} • ${cleanRun ? "CLEAN RUN ✓" : "HULL INTACT ✓"}`;
+      let objectiveSummary = `ENERGY: ${this.energyCollected}/${this.difficulty.objectiveEnergy} ${energyMet ? "✓" : ""} • ${cleanRun ? "CLEAN RUN ✓" : "HULL INTACT ✓"}`;
+      if (this.difficulty.parTimeSeconds) {
+        objectiveSummary += ` • PAR ${this.difficulty.parTimeSeconds}s ${parMet ? "✓" : ""}`;
+      }
       const nextKey = this.difficulty.nextKey;
       const nextLabel = nextKey && DIFFICULTIES[nextKey] ? DIFFICULTIES[nextKey].label : null;
       const levelTitle =
-        this.difficulty.label === "LEVEL 1" || this.difficulty.label === "LEVEL 2"
+        this.difficulty.label === "LEVEL 1" ||
+        this.difficulty.label === "LEVEL 2" ||
+        this.difficulty.label === "LEVEL 3"
           ? `${this.difficulty.label} CLEARED`
           : "SECTOR CLEARED";
 
@@ -689,9 +727,97 @@
       });
     }
 
+    _updateTimedChallenges(dt) {
+      if (this.difficulty.levelTheme !== "level3") return;
+
+      const tc = this.timedChallenge;
+      if (!tc.active) {
+        if (tc.stage === 0 && this.distance >= 260) {
+          tc.active = true;
+          tc.stage = 1;
+          tc.timer = 10.5;
+          tc.collected = 0;
+          tc.goal = 2;
+          this.audio.playLevelUp();
+          this._spawnPopup(
+            this.logicalWidth * 0.5,
+            this.logicalHeight * 0.32,
+            "TIMED SURGE: COLLECT 2 ENERGY IN 10s!",
+            COLORS.wallEmerald,
+            1.4
+          );
+        } else if (tc.stage === 1 && this.distance >= 740) {
+          tc.active = true;
+          tc.stage = 2;
+          tc.timer = 10.5;
+          tc.collected = 0;
+          tc.goal = 3;
+          this.audio.playLevelUp();
+          this._spawnPopup(
+            this.logicalWidth * 0.5,
+            this.logicalHeight * 0.32,
+            "TIMED SURGE: COLLECT 3 ENERGY IN 10s!",
+            COLORS.wallEmerald,
+            1.4
+          );
+        }
+        return;
+      }
+
+      tc.timer = Math.max(0, tc.timer - dt);
+      if (tc.timer === 0) {
+        tc.active = false;
+        this._spawnPopup(
+          this.logicalWidth * 0.5,
+          this.logicalHeight * 0.34,
+          "SURGE EXPIRED",
+          COLORS.textMuted || "#8ca0c4",
+          0.9
+        );
+      }
+    }
+
+    _advanceTimedChallenge(amount) {
+      const tc = this.timedChallenge;
+      if (!tc.active) return;
+      tc.collected += amount;
+      if (tc.collected >= tc.goal) {
+        tc.active = false;
+        const bonus = Math.round(PROGRESSION.timedChallengeBonus * this.difficulty.scoreMultiplier);
+        this.score += bonus;
+        this.audio.playVictory();
+        this.hud.flashReward("level");
+        this.lighting.triggerIllumination("superOrb", this.player.x, this.player.y);
+        this._spawnPopup(
+          this.logicalWidth * 0.5,
+          this.logicalHeight * 0.32,
+          `TIMED SURGE CLEARED! +${bonus}`,
+          COLORS.wallEmerald,
+          1.35
+        );
+      }
+    }
+
     _getContextualTip() {
+      if (this.timedChallenge.active) {
+        const tc = this.timedChallenge;
+        return `⏱ TIMED SURGE: COLLECT ⚡ ${tc.collected}/${tc.goal} (${tc.timer.toFixed(1)}s LEFT)`;
+      }
       if (this.lighting.isInBlackoutZone()) {
-        return "⚠ LIMITED VISIBILITY SECTION — FOLLOW HEADLIGHT & COLLECT ENERGY CORES";
+        return "⚠ LIMITED VISIBILITY ZONE — FOLLOW HEADLIGHT & GLOWING HAZARDS";
+      }
+      if (this.difficulty.levelTheme === "level3") {
+        const zone = this.lighting.getActiveZone();
+        if (zone === "PLASMA OVERLOAD") {
+          return "⚡ PLASMA OVERLOAD ZONE — BOOST THROUGH CRYO-PLASMA SPIRES";
+        }
+        if (this.distance < 130) {
+          return "LEVEL 3: CRYO-PLASMA CORE — CLEAR WITHIN 42s FOR SPEED-RUN BONUS";
+        }
+        if (this.distance >= 1140) {
+          return "APPROACHING LEVEL 3 EXIT GATE — FULL THRUST";
+        }
+        return "";
       }
       if (this.difficulty.isIntroLevel) {
         if (this.distance < 85) {
@@ -741,6 +867,8 @@
         targetDistance: this.difficulty.targetDistance,
         energyCollected: this.energyCollected,
         objectiveEnergy: this.difficulty.objectiveEnergy,
+        parTimeSeconds: this.difficulty.parTimeSeconds,
+        elapsed: this.elapsed,
         tipText: this._getContextualTip(),
       });
     }

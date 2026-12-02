@@ -237,6 +237,23 @@
 
     _getThemePalette() {
       const theme = this.difficulty?.levelTheme || "level1";
+      if (theme === "level3") {
+        return {
+          leftWall: COLORS.wallEmerald,
+          rightWall: COLORS.wallCyan,
+          floorTop: "#020b0e",
+          floorMid: "#04161a",
+          floorBottom: "#08272b",
+          bevelOuter: "#02090c",
+          bevelInner: "#0a2a2e",
+          ribColor: "rgba(0, 255, 170, 0.14)",
+          shoulderColor: "rgba(0, 240, 255, 0.22)",
+          laneRgb: "0, 255, 170",
+          channelRgb: "0, 255, 170",
+          chevronRgb: "0, 240, 255",
+          gridRgb: "0, 255, 170",
+        };
+      }
       if (theme === "level2") {
         return {
           leftWall: COLORS.amber,
