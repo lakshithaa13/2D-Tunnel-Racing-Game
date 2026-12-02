@@ -483,11 +483,12 @@
 
       // Subtle glowing center energy channel + animated speed pulse
       ctx.clip();
-      const channelAlpha = Math.min(0.14, 0.04 + speedRatio * 0.025);
+      const breath = Math.sin(this.scrollDistance * 0.015) * 6;
+      const channelAlpha = Math.min(0.15, 0.045 + speedRatio * 0.025);
       ctx.strokeStyle = boostActive
         ? `rgba(255, 42, 133, ${channelAlpha})`
         : `rgba(${palette.channelRgb}, ${channelAlpha})`;
-      ctx.lineWidth = 54 + Math.min(20, Math.max(0, speedRatio - 1) * 14);
+      ctx.lineWidth = 54 + breath + Math.min(20, Math.max(0, speedRatio - 1) * 14);
       ctx.beginPath();
       ctx.moveTo(this.slices[0].centerX, this.slices[0].y);
       for (let i = 1; i < this.slices.length; i++) {
@@ -631,14 +632,29 @@
       this._drawWallPath(ctx, 1, palette.rightWall, 0, 2.8, 0.96);
       this._drawWallPath(ctx, 1, COLORS.white, 0, 1, 0.55);
 
-      // Scrolling neon border ticks synchronized with tunnel speed
+      // Scrolling neon border ticks & traveling conduit pulses synchronized with tunnel speed
       ctx.save();
-      ctx.fillStyle = "rgba(255, 255, 255, 0.58)";
-      for (let i = 0; i < this.slices.length; i++) {
+      const conduitPhase = Math.floor(this.scrollDistance * 0.055);
+      for (let i = 0; i < this.slices.length - 1; i++) {
         const s = this.slices[i];
         if (s.index % 4 === 0) {
+          ctx.fillStyle = "rgba(255, 255, 255, 0.58)";
           ctx.fillRect(s.centerX - s.halfWidth - 6, s.y - 1.5, 8, 3);
           ctx.fillRect(s.centerX + s.halfWidth - 2, s.y - 1.5, 8, 3);
+        }
+
+        // Traveling neon conduit pulse segments along the tunnel walls
+        if ((s.index + conduitPhase) % 14 < 3) {
+          const next = this.slices[i + 1];
+          ctx.strokeStyle = "#ffffff";
+          ctx.lineWidth = 3.2;
+          ctx.globalAlpha = 0.65;
+          ctx.beginPath();
+          ctx.moveTo(s.centerX - s.halfWidth, s.y);
+          ctx.lineTo(next.centerX - next.halfWidth, next.y);
+          ctx.moveTo(s.centerX + s.halfWidth, s.y);
+          ctx.lineTo(next.centerX + next.halfWidth, next.y);
+          ctx.stroke();
         }
       }
       ctx.restore();

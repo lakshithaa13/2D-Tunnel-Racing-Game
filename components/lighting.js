@@ -23,6 +23,7 @@
       this.isBlackoutSector = false;
       this.blackoutClock = 0;
       this.blackoutIntensity = 0;
+      this.lightingClock = 0;
       this.reset();
     }
 
@@ -34,6 +35,7 @@
       this.ambientLift = 0;
       this.blackoutClock = 0;
       this.blackoutIntensity = 0;
+      this.lightingClock = 0;
       this.isBlackoutSector =
         difficulty?.levelTheme === "level2" || difficulty?.levelTheme === "hyper";
 
@@ -118,6 +120,8 @@
     }
 
     update(dt, scrollSpeed, boosting) {
+      this.lightingClock += dt;
+
       // Smooth light transitions for boost state and temporary ambient lift
       const targetBoost = boosting ? 1 : 0;
       this.boostBlend += (targetBoost - this.boostBlend) * Math.min(1, dt * 6);
@@ -242,13 +246,16 @@
       // 3. Carve out dynamic light sources
       lctx.globalCompositeOperation = "destination-out";
 
-      // Tunnel wall beacon lights along corridor edges
+      // Tunnel wall beacon lights along corridor edges (pulsing dynamically in Level 2/Hyper)
       if (tunnel && tunnel.slices) {
         for (const s of tunnel.slices) {
           if (s.index % 8 !== 0) continue;
           const depth = Math.max(0.25, Math.min(1, s.y / this.height));
-          this._punchLight(lctx, s.centerX - s.halfWidth, s.y, 44, 0.45 * depth);
-          this._punchLight(lctx, s.centerX + s.halfWidth, s.y, 44, 0.45 * depth);
+          const wavePulse = this.isBlackoutSector
+            ? 0.65 + 0.35 * Math.sin(this.lightingClock * 3.4 - s.index * 0.3)
+            : 1;
+          this._punchLight(lctx, s.centerX - s.halfWidth, s.y, 46, 0.48 * depth * wavePulse);
+          this._punchLight(lctx, s.centerX + s.halfWidth, s.y, 46, 0.48 * depth * wavePulse);
         }
       }
 
@@ -263,10 +270,11 @@
         for (const e of obstacles.entities) {
           const vis = this.getEntityVisibility(e, player);
           if (e.kind === "electricGate") {
+            const arcFlicker = 0.8 + 0.2 * Math.sin(this.lightingClock * 18 + e.y * 0.05);
             const postOffset = e.width * 0.5 - 6;
-            this._punchLight(lctx, e.x - postOffset, e.y, 64 * (0.7 + vis * 0.4), 0.78 * vis);
-            this._punchLight(lctx, e.x + postOffset, e.y, 64 * (0.7 + vis * 0.4), 0.78 * vis);
-            this._punchLight(lctx, e.x, e.y, 76 * (0.65 + vis * 0.4), 0.65 * vis);
+            this._punchLight(lctx, e.x - postOffset, e.y, 64 * (0.7 + vis * 0.4), 0.8 * vis * arcFlicker);
+            this._punchLight(lctx, e.x + postOffset, e.y, 64 * (0.7 + vis * 0.4), 0.8 * vis * arcFlicker);
+            this._punchLight(lctx, e.x, e.y, 78 * (0.65 + vis * 0.4), 0.68 * vis * arcFlicker);
           } else {
             const radiusMap = {
               barrier: 76,
@@ -358,11 +366,14 @@
     _drawHeadlightTint(ctx, player) {
       const topY = player.y - this.headlightLength * 0.9;
       const tintGrad = ctx.createLinearGradient(0, player.y, 0, topY);
-      const cyan = `rgba(0, 240, 255, ${(0.075 + this.boostBlend * 0.04).toFixed(3)})`;
+      const intensityBoost = this.blackoutIntensity * 0.045;
+      const cyan = `rgba(0, 240, 255, ${(0.08 + this.boostBlend * 0.04 + intensityBoost).toFixed(3)})`;
       const mid =
         this.boostBlend > 0.25
           ? `rgba(255, 42, 133, ${(0.04 * this.boostBlend).toFixed(3)})`
-          : "rgba(0, 240, 255, 0.025)";
+          : this.isBlackoutSector
+            ? "rgba(255, 184, 0, 0.038)"
+            : "rgba(0, 240, 255, 0.025)";
 
       tintGrad.addColorStop(0, cyan);
       tintGrad.addColorStop(0.55, mid);

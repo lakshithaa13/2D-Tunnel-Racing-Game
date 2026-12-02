@@ -23,7 +23,11 @@
       this.difficulty = difficulty;
       this.entities.length = 0;
       this.scrollSincePattern = 0;
-      this.requiredPatternGap = difficulty.isIntroLevel ? 110 : 220;
+      this.requiredPatternGap = difficulty.isIntroLevel
+        ? 110
+        : difficulty.levelTheme === "level2"
+          ? 250
+          : 220;
       this.lastPatternIndex = -1;
       this.waveCount = 0;
       this.passedCount = 0;
@@ -59,15 +63,26 @@
       const difficultyScale = this.difficulty.spawnInterval / 0.88;
       const rampReduction = Math.min(95, elapsedSeconds * 1.35);
       const baseGap = OBSTACLES.basePatternGapPx * difficultyScale - rampReduction;
-      const minGap = this.difficulty.isIntroLevel ? 265 : OBSTACLES.minPatternGapPx;
+      const minGap = this.difficulty.isIntroLevel
+        ? 265
+        : this.difficulty.levelTheme === "level2"
+          ? 235
+          : OBSTACLES.minPatternGapPx;
       const clamped = Math.max(minGap, baseGap);
       return clamped * (0.9 + Math.random() * 0.22);
+    }
+
+    _pushTrail(e) {
+      if (!e.trail) e.trail = [];
+      e.trail.unshift({ x: e.x, y: e.y });
+      if (e.trail.length > 4) e.trail.pop();
     }
 
     _updateEntityPosition(e) {
       const bounds = this.tunnel.getBoundsAtY(e.y);
 
       if (e.kind === "movingHazard") {
+        this._pushTrail(e);
         const margin = e.radius + 14;
         const span = Math.max(12, bounds.halfWidth - margin);
         e.x = bounds.centerX + Math.sin(e.age * e.freq + e.phase) * span;
@@ -75,8 +90,11 @@
       }
 
       if (e.kind === "movingBarrier") {
+        this._pushTrail(e);
         const halfW = e.width * 0.5;
         const span = Math.max(10, bounds.halfWidth - halfW - 14);
+        e.railLeft = bounds.centerX - span - halfW;
+        e.railRight = bounds.centerX + span + halfW;
         e.x = bounds.centerX + Math.sin(e.age * e.freq + e.phase) * span;
         e.slideDir = Math.cos(e.age * e.freq + e.phase) >= 0 ? 1 : -1;
         return;
@@ -212,11 +230,11 @@
     }
 
     _patternMovingBarrierSlalom(y) {
-      const stagger = 175;
-      this._addMovingBarrier(y, 1.85, 0);
-      this._addMovingBarrier(y - stagger, 1.85, Math.PI);
+      const stagger = 185;
+      this._addMovingBarrier(y, 1.5, 0);
+      this._addMovingBarrier(y - stagger, 1.5, Math.PI);
       this._addPickup(y - stagger * 0.5, 1, false);
-      return stagger + 20;
+      return stagger + 25;
     }
 
     _patternCrossfireMines(y) {
@@ -242,12 +260,12 @@
     _patternElectricGateAndMoving(y) {
       const anchorSide = Math.random() < 0.5 ? -1 : 1;
       const openLane = anchorSide < 0 ? 2 : 0;
-      const stagger = 175;
+      const stagger = 185;
 
       this._addElectricGate(y, anchorSide);
       this._addPickup(y - 10, openLane, Math.random() < 0.25);
-      this._addMovingBarrier(y - stagger, 2.05, Math.random() * Math.PI);
-      return stagger + 25;
+      this._addMovingBarrier(y - stagger, 1.65, Math.random() * Math.PI);
+      return stagger + 30;
     }
 
     _patternBlackoutGauntlet(y) {
@@ -762,6 +780,33 @@
       const x = e.x - e.width * 0.5;
       const y = e.y - e.height * 0.5;
 
+      // Subtle lateral patrol guide rail so player can read the barrier's sweep range
+      if (typeof e.railLeft === "number" && typeof e.railRight === "number") {
+        ctx.save();
+        ctx.globalAlpha = visibility * 0.28;
+        ctx.strokeStyle = "#ff7847";
+        ctx.lineWidth = 1.4;
+        ctx.setLineDash([6, 6]);
+        ctx.beginPath();
+        ctx.moveTo(e.railLeft, e.y);
+        ctx.lineTo(e.railRight, e.y);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      // Motion ghost trail for moving barrier
+      if (e.trail && e.trail.length > 0) {
+        for (let t = 0; t < e.trail.length; t++) {
+          const pt = e.trail[t];
+          ctx.save();
+          ctx.globalAlpha = visibility * (0.18 - t * 0.04);
+          ctx.strokeStyle = "#ff7847";
+          ctx.lineWidth = 1.5;
+          ctx.strokeRect(pt.x - e.width * 0.5, pt.y - e.height * 0.5, e.width, e.height);
+          ctx.restore();
+        }
+      }
+
       ctx.globalAlpha = visibility;
       ctx.shadowColor = "#ff6b35";
       ctx.shadowBlur = 16 * visibility;
@@ -925,6 +970,21 @@
 
     _drawMovingHazard(ctx, e, visibility = 1) {
       ctx.save();
+
+      // Ghost motion trail showing patrol direction
+      if (e.trail && e.trail.length > 0) {
+        for (let t = 0; t < e.trail.length; t++) {
+          const pt = e.trail[t];
+          ctx.save();
+          ctx.globalAlpha = visibility * (0.22 - t * 0.045);
+          ctx.fillStyle = COLORS.amber;
+          ctx.beginPath();
+          ctx.arc(pt.x, pt.y, e.radius * (0.78 - t * 0.1), 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
       ctx.globalAlpha = visibility;
       ctx.translate(e.x, e.y);
 

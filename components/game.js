@@ -224,6 +224,19 @@
       );
 
       this.setState(STATES.PLAYING);
+      const introBanner =
+        this.difficulty.levelTheme === "level2"
+          ? "LEVEL 2 // BLACKOUT SECTOR"
+          : this.difficulty.isIntroLevel
+            ? "LEVEL 1 // TRAINING CORRIDOR"
+            : `${this.difficulty.label} ENGAGED`;
+      this._spawnPopup(
+        this.logicalWidth * 0.5,
+        this.logicalHeight * 0.36,
+        introBanner,
+        this.difficulty.levelTheme === "level2" ? COLORS.amber : COLORS.wallCyan,
+        1.45
+      );
       this._syncHud();
     }
 
@@ -497,6 +510,7 @@
           PROGRESSION.nearMissPoints * col.nearMisses * this.difficulty.scoreMultiplier
         );
         this.score += missPoints;
+        this.particles.emitBurst(this.player.x, this.player.y, "#e879f9", 7, 50, 140, 2.2);
         this._spawnPopup(this.player.x, this.player.y - 32, `+${missPoints} CLOSE CALL`, "#e879f9", 0.75);
       }
       if (col.collectedShield) {
@@ -630,6 +644,21 @@
         maxLife: 0.34,
         maxRadius: 92,
       });
+      this.shockwaves.push({
+        x,
+        y,
+        color: "#ffffff",
+        life: 0.2,
+        maxLife: 0.2,
+        maxRadius: 48,
+      });
+      this._spawnPopup(
+        this.player.x,
+        this.player.y - 34,
+        this.player.alive ? "SHIELD -1" : "HULL BREACH",
+        COLORS.danger,
+        0.85
+      );
       this.hud.flashDamage();
       this.lighting.triggerIllumination("impact", x, y);
       this.particles.emitBurst(x, y, sparkColor, 26, 95, 320, 3.5);
