@@ -25,9 +25,11 @@
       this.scrollSincePattern = 0;
       this.requiredPatternGap = difficulty.isIntroLevel
         ? 110
-        : difficulty.levelTheme === "level2" || difficulty.levelTheme === "level3"
-          ? 260
-          : 220;
+        : difficulty.levelTheme === "level4" || difficulty.levelTheme === "level5"
+          ? 280
+          : difficulty.levelTheme === "level2" || difficulty.levelTheme === "level3"
+            ? 260
+            : 220;
       this.lastPatternIndex = -1;
       this.waveCount = 0;
       this.passedCount = 0;
@@ -37,10 +39,16 @@
       const dy = scrollSpeed * dt;
       this.scrollSincePattern += dy;
 
-      // Keep the final 55m clear so the sector exit gate has a clean runway
-      if (this.scrollSincePattern >= this.requiredPatternGap && remainingMeters > 55) {
+      // Keep the final sector exit runway clear (slightly wider margin for Levels 4 & 5)
+      const clearRunwayMeters =
+        this.difficulty.levelTheme === "level5"
+          ? 75
+          : this.difficulty.levelTheme === "level4"
+            ? 65
+            : 55;
+      if (this.scrollSincePattern >= this.requiredPatternGap && remainingMeters > clearRunwayMeters) {
         this.scrollSincePattern = 0;
-        const extraDepth = this._spawnNextPattern();
+        const extraDepth = this._spawnNextPattern(remainingMeters);
         this.requiredPatternGap =
           this._computePatternGap(elapsedSeconds, scrollSpeed) + extraDepth;
       }
@@ -140,7 +148,7 @@
       }
     }
 
-    _spawnNextPattern() {
+    _spawnNextPattern(remainingMeters = Infinity) {
       const baseY = -44;
       const currentWave = this.waveCount;
       this.waveCount += 1;
@@ -158,11 +166,11 @@
       }
 
       if (this.difficulty.levelTheme === "level4") {
-        return this._spawnLevel4Pattern(baseY, currentWave);
+        return this._spawnLevel4Pattern(baseY, currentWave, remainingMeters);
       }
 
       if (this.difficulty.levelTheme === "level5") {
-        return this._spawnLevel5Pattern(baseY, currentWave);
+        return this._spawnLevel5Pattern(baseY, currentWave, remainingMeters);
       }
 
       const patternCount = 6;
@@ -370,9 +378,13 @@
       return stagger + 40;
     }
 
-    _spawnLevel4Pattern(y, wave) {
+    _spawnLevel4Pattern(y, wave, remainingMeters = Infinity) {
       if (wave === 0) {
         return this._patternForgePincer(y);
+      }
+      // Keep the closing approach to Level 4's Solar Gate clean and predictable
+      if (remainingMeters < 230) {
+        return this._patternMoltenDoubleBlock(y);
       }
 
       const pool = [
@@ -452,9 +464,15 @@
       return stagger + 70;
     }
 
-    _spawnLevel5Pattern(y, wave) {
+    _spawnLevel5Pattern(y, wave, remainingMeters = Infinity) {
       if (wave === 0) {
         return this._patternSanctuaryBoostLane(y);
+      }
+      // Smooth, achievable final stretch approaching the Final Sanctuary Gate
+      if (remainingMeters < 260) {
+        return wave % 2 === 0
+          ? this._patternSanctuaryBoostLane(y)
+          : this._patternAuroraRibbon(y);
       }
 
       const pool = [
@@ -648,9 +666,12 @@
       return stagger;
     }
 
-    _addBarrier(y, offsetRatio) {
+    _addBarrier(y, offsetRatio, widthOverride = null) {
       const bounds = this.tunnel.getBoundsAtY(y);
-      const width = Math.min(bounds.halfWidth * 0.72, 74 + Math.random() * 26);
+      const width =
+        typeof widthOverride === "number"
+          ? Math.min(bounds.halfWidth * 0.72, widthOverride)
+          : Math.min(bounds.halfWidth * 0.72, 74 + Math.random() * 26);
       const entity = {
         kind: "barrier",
         x: bounds.centerX,
@@ -825,34 +846,34 @@
       if (e.kind === "barrier" || e.kind === "movingBarrier") {
         return {
           type: "poly",
-          poly: TG.Collision.rectToPolygon(e.x, e.y, e.width - 2, e.height - 2),
+          poly: TG.Collision.rectToPolygon(e.x, e.y, e.width - 6, e.height - 4),
         };
       }
       if (e.kind === "electricGate") {
         return {
           type: "poly",
-          poly: TG.Collision.rectToPolygon(e.x, e.y, e.width - 4, e.height - 4),
+          poly: TG.Collision.rectToPolygon(e.x, e.y, e.width - 8, e.height - 6),
         };
       }
       if (e.kind === "tunnelBlock") {
         return {
           type: "poly",
-          poly: TG.Collision.octagonToPolygon(e.x, e.y, e.width - 2, e.height - 2, 7),
+          poly: TG.Collision.octagonToPolygon(e.x, e.y, e.width - 6, e.height - 6, 7),
         };
       }
       if (e.kind === "glowingSpire") {
         return {
           type: "poly",
           poly: [
-            { x: e.x, y: e.y - e.height * 0.46 },
-            { x: e.x + e.width * 0.44, y: e.y },
-            { x: e.x, y: e.y + e.height * 0.46 },
-            { x: e.x - e.width * 0.44, y: e.y },
+            { x: e.x, y: e.y - e.height * 0.42 },
+            { x: e.x + e.width * 0.38, y: e.y },
+            { x: e.x, y: e.y + e.height * 0.42 },
+            { x: e.x - e.width * 0.38, y: e.y },
           ],
         };
       }
       if (e.kind === "movingHazard" || e.kind === "pulseMine") {
-        return { type: "circle", radius: e.radius - 2 };
+        return { type: "circle", radius: e.radius - 3 };
       }
       if (e.kind === "boostPad") {
         return {
@@ -860,7 +881,7 @@
           poly: TG.Collision.rectToPolygon(e.x, e.y, e.width, e.height),
         };
       }
-      return { type: "circle", radius: e.radius + 4 };
+      return { type: "circle", radius: e.radius + 5 };
     }
 
     checkCollisions(player) {
@@ -916,7 +937,7 @@
             isHazard &&
             !e.nearMissAwarded &&
             e.y > player.y + 18 &&
-            Math.abs(e.x - player.x) < (e.width ? e.width * 0.5 + 34 : (e.radius || 16) + 34)
+            Math.abs(e.x - player.x) < (e.width ? e.width * 0.5 + 38 : (e.radius || 16) + 38)
           ) {
             e.nearMissAwarded = true;
             results.nearMisses += 1;

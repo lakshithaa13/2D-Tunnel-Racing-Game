@@ -565,7 +565,9 @@
       }
 
       const targetSpeed = baseCruise * speedFactor;
-      this.currentSpeed += (targetSpeed - this.currentSpeed) * Math.min(1, dt * 8);
+      // Smooth acceleration ramps up gradually to prevent sudden speed jolts
+      const speedBlendRate = targetSpeed > this.currentSpeed ? 4.2 : 7.5;
+      this.currentSpeed += (targetSpeed - this.currentSpeed) * Math.min(1, dt * speedBlendRate);
 
       const metersDelta = (this.currentSpeed * dt) / 14;
       this.distance += metersDelta;
