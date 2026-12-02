@@ -39,6 +39,7 @@
       this.difficulty = DIFFICULTIES[this.difficultyKey];
       this.tunnel.reset(this.difficulty);
       this.lighting.reset(this.difficulty);
+      this.particles.setTheme(this.difficulty.levelTheme);
       this.hud.setDifficultyActive(this.difficultyKey);
 
       this.score = 0;

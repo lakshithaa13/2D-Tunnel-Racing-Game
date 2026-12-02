@@ -388,41 +388,37 @@
         ctx.fillRect(0, 0, this.width, this.height);
       }
 
-      // Far layer (wider cells, slower scroll)
+      // Far layer (wider cells, slower scroll — batched single path stroke)
       ctx.strokeStyle = `rgba(${palette.gridRgb}, 0.028)`;
       ctx.lineWidth = 1;
       const farStep = 96;
+      ctx.beginPath();
       for (let x = farStep; x < this.width; x += farStep) {
-        ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, this.height);
-        ctx.stroke();
       }
       for (let y = this.farParallaxOffset - farStep; y < this.height; y += farStep) {
-        ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(this.width, y);
-        ctx.stroke();
       }
+      ctx.stroke();
 
-      // Mid layer (brighter when moving faster)
+      // Mid layer (brighter when moving faster — batched single path stroke)
       const midAlpha = Math.min(0.09, 0.032 + speedRatio * 0.018);
       ctx.strokeStyle = boostActive
         ? `rgba(255, 42, 133, ${midAlpha})`
         : `rgba(${palette.gridRgb}, ${midAlpha})`;
       const midStep = 64;
+      ctx.beginPath();
       for (let x = midStep; x < this.width; x += midStep) {
-        ctx.beginPath();
         ctx.moveTo(x, 0);
         ctx.lineTo(x, this.height);
-        ctx.stroke();
       }
       for (let y = this.midParallaxOffset - midStep; y < this.height; y += midStep) {
-        ctx.beginPath();
         ctx.moveTo(0, y);
         ctx.lineTo(this.width, y);
-        ctx.stroke();
       }
+      ctx.stroke();
 
       ctx.restore();
     }
@@ -741,28 +737,31 @@
       // Scrolling neon border ticks & traveling conduit pulses synchronized with tunnel speed
       ctx.save();
       const conduitPhase = Math.floor(this.scrollDistance * 0.055);
+      ctx.fillStyle = "rgba(255, 255, 255, 0.58)";
       for (let i = 0; i < this.slices.length - 1; i++) {
         const s = this.slices[i];
         if (s.index % 4 === 0) {
-          ctx.fillStyle = "rgba(255, 255, 255, 0.58)";
           ctx.fillRect(s.centerX - s.halfWidth - 6, s.y - 1.5, 8, 3);
           ctx.fillRect(s.centerX + s.halfWidth - 2, s.y - 1.5, 8, 3);
         }
+      }
 
-        // Traveling neon conduit pulse segments along the tunnel walls
+      // Batched traveling neon conduit pulse segments along the tunnel walls
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 3.2;
+      ctx.globalAlpha = 0.65;
+      ctx.beginPath();
+      for (let i = 0; i < this.slices.length - 1; i++) {
+        const s = this.slices[i];
         if ((s.index + conduitPhase) % 14 < 3) {
           const next = this.slices[i + 1];
-          ctx.strokeStyle = "#ffffff";
-          ctx.lineWidth = 3.2;
-          ctx.globalAlpha = 0.65;
-          ctx.beginPath();
           ctx.moveTo(s.centerX - s.halfWidth, s.y);
           ctx.lineTo(next.centerX - next.halfWidth, next.y);
           ctx.moveTo(s.centerX + s.halfWidth, s.y);
           ctx.lineTo(next.centerX + next.halfWidth, next.y);
-          ctx.stroke();
         }
       }
+      ctx.stroke();
       ctx.restore();
     }
 

@@ -18,6 +18,9 @@
       this.lightCanvas.height = height;
       this.lightCtx = this.lightCanvas.getContext("2d");
 
+      // Pre-rendered radial light falloff stamp to avoid per-frame gradient allocations
+      this._lightStamp = this._createLightStamp(128);
+
       this.flashes = [];
       this.shadowZones = [];
       this.isBlackoutSector = false;
@@ -463,15 +466,28 @@
       ctx.restore();
     }
 
-    _punchLight(lctx, x, y, radius, strength) {
-      const grad = lctx.createRadialGradient(x, y, 2, x, y, radius);
-      grad.addColorStop(0, `rgba(0, 0, 0, ${strength.toFixed(3)})`);
-      grad.addColorStop(0.55, `rgba(0, 0, 0, ${(strength * 0.45).toFixed(3)})`);
+    _createLightStamp(size) {
+      const c = document.createElement("canvas");
+      c.width = size;
+      c.height = size;
+      const gctx = c.getContext("2d");
+      const half = size * 0.5;
+      const grad = gctx.createRadialGradient(half, half, 1, half, half, half);
+      grad.addColorStop(0, "rgba(0, 0, 0, 1)");
+      grad.addColorStop(0.55, "rgba(0, 0, 0, 0.45)");
       grad.addColorStop(1, "rgba(0, 0, 0, 0)");
-      lctx.fillStyle = grad;
-      lctx.beginPath();
-      lctx.arc(x, y, radius, 0, Math.PI * 2);
-      lctx.fill();
+      gctx.fillStyle = grad;
+      gctx.fillRect(0, 0, size, size);
+      return c;
+    }
+
+    _punchLight(lctx, x, y, radius, strength) {
+      if (y + radius < 0 || y - radius > this.height || radius <= 0 || strength <= 0.01) {
+        return;
+      }
+      lctx.globalAlpha = Math.max(0, Math.min(1, strength));
+      lctx.drawImage(this._lightStamp, x - radius, y - radius, radius * 2, radius * 2);
+      lctx.globalAlpha = 1;
     }
 
     _punchHeadlightCone(lctx, player) {
@@ -540,6 +556,7 @@
       };
 
       for (const e of obstacles.entities) {
+        if (e.y < -60 || e.y > this.height + 60) continue;
         const rgb = tintMap[e.kind];
         if (!rgb) continue;
         const vis = this.getEntityVisibility(e, player);

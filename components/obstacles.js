@@ -887,6 +887,12 @@
         const e = this.entities[i];
         if (e.hitRegistered) continue;
 
+        // Vertical broad-phase cull before building polygons or running SAT tests
+        const halfH = (e.height || (e.radius || 16) * 2) * 0.5;
+        if (e.y + halfH < player.y - 38 || e.y - halfH > player.y + 72) {
+          continue;
+        }
+
         const isHazard =
           e.kind === "barrier" ||
           e.kind === "movingBarrier" ||
@@ -953,6 +959,7 @@
 
     render(ctx, lighting = null, player = null) {
       for (const e of this.entities) {
+        if (e.y < -90 || e.y > this.height + 90) continue;
         const visibility = lighting ? lighting.getEntityVisibility(e, player) : 1;
         if (e.kind === "boostPad") this._drawBoostPad(ctx, e, visibility);
         else if (e.kind === "barrier") this._drawBarrier(ctx, e, visibility);
@@ -977,6 +984,7 @@
       // Keeps each obstacle & collectible type clearly distinguishable through darkness zones
       ctx.save();
       for (const e of this.entities) {
+        if (e.y < -90 || e.y > this.height + 90) continue;
         const visibility = lighting ? lighting.getEntityVisibility(e, player) : 1;
         ctx.globalAlpha = 0.5 + visibility * 0.45;
 

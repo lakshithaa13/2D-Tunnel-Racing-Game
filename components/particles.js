@@ -7,6 +7,7 @@
       this.width = width;
       this.height = height;
       this.particles = [];
+      this.maxParticles = 280;
       this.theme = "level1";
       this.stars = this._createStars(56);
     }
@@ -47,6 +48,9 @@
 
     emitBurst(x, y, color, count = 14, speedMin = 70, speedMax = 240, size = 3) {
       for (let i = 0; i < count; i++) {
+        if (this.particles.length >= this.maxParticles) {
+          this.particles.shift();
+        }
         const angle = Math.random() * Math.PI * 2;
         const speed = speedMin + Math.random() * (speedMax - speedMin);
         const life = 0.25 + Math.random() * 0.35;
@@ -66,6 +70,9 @@
     emitFirework(x, y, colors = ["#38bdf8", "#f472b6", "#6ee7b7", "#ffb800"]) {
       const count = 26;
       for (let i = 0; i < count; i++) {
+        if (this.particles.length >= this.maxParticles) {
+          this.particles.shift();
+        }
         const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.18;
         const speed = 90 + Math.random() * 190;
         const life = 0.55 + Math.random() * 0.45;
@@ -85,6 +92,9 @@
     emitExhaust(x, y, color, speed, boosting) {
       const count = boosting ? 2 : 1;
       for (let i = 0; i < count; i++) {
+        if (this.particles.length >= this.maxParticles) {
+          this.particles.shift();
+        }
         const life = boosting ? 0.24 : 0.16;
         this.particles.push({
           x: x + (Math.random() - 0.5) * 6,
@@ -141,10 +151,14 @@
       ctx.save();
       for (const p of this.particles) {
         const alpha = Math.max(0, p.life / p.maxLife);
-        ctx.globalAlpha = alpha;
         ctx.fillStyle = p.color;
-        ctx.shadowColor = p.color;
-        ctx.shadowBlur = 10;
+        // Soft outer halo + crisp core (avoids expensive per-particle shadowBlur)
+        ctx.globalAlpha = alpha * 0.28;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size * 1.9, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.globalAlpha = alpha;
         ctx.beginPath();
         ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
         ctx.fill();
