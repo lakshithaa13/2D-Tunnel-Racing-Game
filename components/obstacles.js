@@ -68,12 +68,12 @@
         this.difficulty.levelTheme === "level3"
           ? Math.max(265, scrollSpeed * 0.45)
           : this.difficulty.levelTheme === "level4"
-            ? Math.max(245, scrollSpeed * 0.43)
+            ? Math.max(250, scrollSpeed * 0.44)
             : OBSTACLES.minPatternGapPx;
       const minGap = this.difficulty.isIntroLevel
         ? 265
         : this.difficulty.levelTheme === "level5"
-          ? 265
+          ? Math.max(275, scrollSpeed * 0.48)
           : this.difficulty.levelTheme === "level2"
             ? 235
             : reactionFloor;
@@ -380,6 +380,8 @@
         () => this._patternThermalSlalom(y),
         () => this._patternReactorGauntlet(y),
         () => this._patternTwinSpireWeave(y),
+        () => this._patternSolarCrossfire(y),
+        () => this._patternMoltenDoubleBlock(y),
       ];
       let idx = Math.floor(Math.random() * pool.length);
       if (idx === this.lastPatternIndex) {
@@ -431,6 +433,27 @@
       return stagger + 115;
     }
 
+    _patternSolarCrossfire(y) {
+      const side = Math.random() < 0.5 ? -1 : 1;
+      const openLane = side < 0 ? 2 : 0;
+      const stagger = 220;
+      this._addBarrier(y, side * 0.58);
+      this._addBoostPad(y - 10, openLane);
+      this._addMovingBarrier(y - stagger, 1.45, Math.random() * Math.PI);
+      this._addPickup(y - stagger * 0.5, 1, Math.random() < 0.25);
+      return stagger + 50;
+    }
+
+    _patternMoltenDoubleBlock(y) {
+      const firstRight = Math.random() < 0.5;
+      const stagger = 205;
+      this._addTunnelBlock(y, firstRight ? 2 : 0);
+      this._addPickup(y, firstRight ? 0 : 2, false);
+      this._addTunnelBlock(y - stagger, firstRight ? 0 : 2);
+      this._addPrismOrb(y - stagger, firstRight ? 2 : 0);
+      return stagger + 55;
+    }
+
     _spawnLevel5Pattern(y, wave) {
       if (wave === 0) {
         return this._patternSanctuaryBoostLane(y);
@@ -441,6 +464,7 @@
         () => this._patternSanctuaryBoostLane(y),
         () => this._patternGentleHorizonSlalom(y),
         () => this._patternTwinOrbsAndMine(y),
+        () => this._patternSanctuaryChorus(y),
       ];
       let idx = Math.floor(Math.random() * pool.length);
       if (idx === this.lastPatternIndex) {
@@ -492,6 +516,16 @@
       this._addMovingBarrier(y - stagger, 1.25, Math.random() * Math.PI);
       this._addPrismOrb(y - stagger - 95, 1);
       return stagger + 115;
+    }
+
+    _patternSanctuaryChorus(y) {
+      this._addTunnelBlock(y, 0);
+      this._addTunnelBlock(y, 2);
+      this._addBoostPad(y - 6, 1);
+      this._addPickup(y - 110, 0, false);
+      this._addPickup(y - 110, 2, false);
+      this._addPrismOrb(y - 200, 1);
+      return 225;
     }
 
     _patternIntroArcOrbs(y) {
@@ -977,7 +1011,13 @@
           ctx.arc(e.x, e.y, 2.8, 0, Math.PI * 2);
           ctx.fill();
         } else if (e.kind === "glowingSpire") {
-          ctx.strokeStyle = COLORS.wallEmerald;
+          const theme = this.difficulty?.levelTheme;
+          ctx.strokeStyle =
+            theme === "level4"
+              ? COLORS.wallSolarGold
+              : theme === "level5"
+                ? COLORS.wallAuroraIce
+                : COLORS.wallEmerald;
           ctx.lineWidth = 1.8;
           ctx.beginPath();
           ctx.moveTo(e.x, e.y - 12);
@@ -1113,7 +1153,8 @@
 
       // Side thruster pods indicating lateral motion
       ctx.shadowBlur = 0;
-      ctx.fillStyle = COLORS.amber;
+      const podPulse = 0.65 + 0.35 * Math.sin(e.age * 8);
+      ctx.fillStyle = `rgba(255, 184, 0, ${podPulse.toFixed(2)})`;
       ctx.fillRect(x - 4, y + 4, 8, e.height - 8);
       ctx.fillRect(x + e.width - 4, y + 4, 8, e.height - 8);
 
@@ -1139,6 +1180,14 @@
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.arc(0, 0, pulseR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      // Expanding beacon ripple for fair visibility in dark sectors
+      const waveFrac = (e.age * 1.25) % 1;
+      ctx.strokeStyle = `rgba(255, 184, 0, ${((1 - waveFrac) * 0.45).toFixed(2)})`;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 3 + waveFrac * 14, 0, Math.PI * 2);
       ctx.stroke();
 
       ctx.rotate(e.age * 2.4);
@@ -1177,19 +1226,38 @@
       const hw = e.width * 0.5;
       const hh = e.height * 0.5;
       const pulse = 0.75 + 0.25 * Math.sin(e.age * 7.5);
+      const theme = this.difficulty?.levelTheme;
+      const spireColor =
+        theme === "level4"
+          ? COLORS.wallSolarGold
+          : theme === "level5"
+            ? COLORS.wallAuroraIce
+            : COLORS.wallEmerald;
+      const spireFill =
+        theme === "level4"
+          ? "rgba(255, 158, 0, 0.24)"
+          : theme === "level5"
+            ? "rgba(56, 189, 248, 0.24)"
+            : "rgba(0, 255, 170, 0.22)";
+      const spireAura =
+        theme === "level4"
+          ? `rgba(255, 77, 109, ${(0.48 * pulse).toFixed(2)})`
+          : theme === "level5"
+            ? `rgba(244, 114, 182, ${(0.48 * pulse).toFixed(2)})`
+            : `rgba(0, 255, 170, ${(0.45 * pulse).toFixed(2)})`;
 
-      // Radiating cryo-plasma aura ring
-      ctx.strokeStyle = `rgba(0, 255, 170, ${(0.45 * pulse).toFixed(2)})`;
+      // Radiating spire aura ring
+      ctx.strokeStyle = spireAura;
       ctx.lineWidth = 1.6;
       ctx.beginPath();
       ctx.ellipse(0, 0, hw + 5, hh + 3, 0, 0, Math.PI * 2);
       ctx.stroke();
 
       // Tall diamond crystal spire silhouette
-      ctx.shadowColor = COLORS.wallEmerald;
+      ctx.shadowColor = spireColor;
       ctx.shadowBlur = 20 * visibility;
-      ctx.fillStyle = "rgba(0, 255, 170, 0.22)";
-      ctx.strokeStyle = COLORS.wallEmerald;
+      ctx.fillStyle = spireFill;
+      ctx.strokeStyle = spireColor;
       ctx.lineWidth = 2.4;
 
       ctx.beginPath();

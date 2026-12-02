@@ -127,17 +127,28 @@
           maxLife: 2.1,
         });
       } else if (type === "prismOrb") {
-        this.ambientLift = Math.max(this.ambientLift, 0.85);
+        this.ambientLift = Math.max(this.ambientLift, 0.88);
         this.flashes.push({
           kind: "pulse",
           x,
           y,
           radius: 50,
-          maxRadius: 650,
+          maxRadius: 680,
           color: COLORS.wallAuroraIce,
-          alpha: 0.88,
+          alpha: 0.9,
           life: 2.0,
           maxLife: 2.0,
+        });
+        this.flashes.push({
+          kind: "pulse",
+          x,
+          y,
+          radius: 30,
+          maxRadius: 420,
+          color: COLORS.wallAuroraRose,
+          alpha: 0.75,
+          life: 1.4,
+          maxLife: 1.4,
         });
       } else if (type === "shield") {
         this.ambientLift = Math.max(this.ambientLift, 0.45);
@@ -186,11 +197,11 @@
 
       // Periodic limited-visibility sections in Level 2 & Hyper; 3 distinct zones in Level 3
       if (this.lightingMode === "level4") {
-        // Level 4: Solar Thermal Wave alternating between Ember Glow and focused Eclipse
-        this.blackoutClock = (this.blackoutClock + dt) % 10.0;
-        const inEclipse = this.blackoutClock >= 5.0 && this.blackoutClock <= 8.4;
+        // Level 4: Solar Thermal Wave alternating between Ember Glow and balanced Eclipse
+        this.blackoutClock = (this.blackoutClock + dt) % 10.5;
+        const inEclipse = this.blackoutClock >= 5.5 && this.blackoutClock <= 8.7;
         this.activeZone = inEclipse ? "ECLIPSE" : "EMBER GLOW";
-        const targetBlackout = inEclipse ? 0.82 : 0;
+        const targetBlackout = inEclipse ? 0.70 : 0;
         const targetSolar = inEclipse ? 0 : 1;
         this.blackoutIntensity += (targetBlackout - this.blackoutIntensity) * Math.min(1, dt * 2.2);
         this.solarEmber += (targetSolar - this.solarEmber) * Math.min(1, dt * 2.2);
@@ -198,7 +209,7 @@
       } else if (this.lightingMode === "level5") {
         // Level 5: Gentle scenic Aurora Borealis brightness waves (easy-medium readability)
         this.activeZone = "AURORA FLOW";
-        this.auroraPhase += dt * 1.4;
+        this.auroraPhase += dt * 1.45;
         this.blackoutIntensity = 0;
         this.plasmaOverload = 0;
         this.solarEmber = 0;

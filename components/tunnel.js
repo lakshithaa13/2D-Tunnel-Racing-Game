@@ -358,6 +358,35 @@
     _drawBackdropGrid(ctx, boostActive, speedRatio, palette) {
       // Two-layer parallax cyber grid in the outer dark void
       ctx.save();
+      const theme = this.difficulty?.levelTheme;
+
+      // Ambient themed backdrop ribbons for Level 4 (thermal forge heat) & Level 5 (aurora curtains)
+      if (theme === "level5") {
+        const auroraOffset = Math.sin(this.scrollDistance * 0.0022) * 70;
+        const auroraGrad = ctx.createLinearGradient(0, 60 + auroraOffset, this.width, 420 + auroraOffset);
+        auroraGrad.addColorStop(0, "rgba(56, 189, 248, 0)");
+        auroraGrad.addColorStop(0.35, "rgba(56, 189, 248, 0.06)");
+        auroraGrad.addColorStop(0.65, "rgba(110, 231, 183, 0.05)");
+        auroraGrad.addColorStop(0.85, "rgba(244, 114, 182, 0.055)");
+        auroraGrad.addColorStop(1, "rgba(56, 189, 248, 0)");
+        ctx.fillStyle = auroraGrad;
+        ctx.fillRect(0, 0, this.width, this.height);
+      } else if (theme === "level4") {
+        const emberShift = Math.sin(this.scrollDistance * 0.003) * 0.025;
+        const forgeGrad = ctx.createRadialGradient(
+          this.width * 0.5,
+          this.height * 0.12,
+          40,
+          this.width * 0.5,
+          this.height * 0.5,
+          this.width * 0.72
+        );
+        forgeGrad.addColorStop(0, `rgba(255, 158, 0, ${(0.07 + emberShift).toFixed(3)})`);
+        forgeGrad.addColorStop(0.5, `rgba(255, 77, 109, ${(0.045 + emberShift).toFixed(3)})`);
+        forgeGrad.addColorStop(1, "rgba(16, 4, 8, 0)");
+        ctx.fillStyle = forgeGrad;
+        ctx.fillRect(0, 0, this.width, this.height);
+      }
 
       // Far layer (wider cells, slower scroll)
       ctx.strokeStyle = `rgba(${palette.gridRgb}, 0.028)`;
@@ -454,6 +483,14 @@
           ctx.lineTo(0, r);
           ctx.stroke();
           ctx.strokeRect(-r * 0.45, -r * 0.45, r * 0.9, r * 0.9);
+        }
+
+        if (palette.leftWall === COLORS.wallSolarRed || palette.leftWall === COLORS.wallAuroraIce) {
+          ctx.fillStyle = color;
+          ctx.globalAlpha = (isFar ? 0.16 : 0.28) * (boostActive ? 1.3 : 1);
+          ctx.beginPath();
+          ctx.arc(0, 0, isFar ? 2.2 : 3.0, 0, Math.PI * 2);
+          ctx.fill();
         }
 
         ctx.restore();
@@ -748,24 +785,55 @@
       const cellSize = 14;
       const cols = Math.max(4, Math.floor(width / cellSize));
       const startX = bounds.left;
+      const theme = this.difficulty?.levelTheme;
+      const isFinal = Boolean(this.difficulty?.isFinalLevel);
+
+      const primaryColor =
+        theme === "level5"
+          ? "rgba(56, 189, 248, 0.9)"
+          : theme === "level4"
+            ? "rgba(255, 158, 0, 0.9)"
+            : "rgba(0, 240, 255, 0.85)";
+      const secondaryColor =
+        theme === "level5"
+          ? "rgba(244, 114, 182, 0.85)"
+          : theme === "level4"
+            ? "rgba(255, 77, 109, 0.82)"
+            : "rgba(255, 184, 0, 0.75)";
+      const gateLabel = isFinal
+        ? "FINAL SANCTUARY GATE // FINISH"
+        : theme === "level4"
+          ? "SOLAR FORGE EXIT"
+          : "SECTOR EXIT";
 
       ctx.save();
-      ctx.shadowColor = COLORS.wallCyan;
-      ctx.shadowBlur = 16;
+      ctx.shadowColor =
+        theme === "level5"
+          ? COLORS.wallAuroraRose
+          : theme === "level4"
+            ? COLORS.wallSolarGold
+            : COLORS.wallCyan;
+      ctx.shadowBlur = isFinal ? 24 : 16;
 
       for (let row = 0; row < 2; row++) {
         for (let col = 0; col < cols; col++) {
           const isLight = (row + col) % 2 === 0;
-          ctx.fillStyle = isLight ? "rgba(0, 240, 255, 0.85)" : "rgba(255, 184, 0, 0.75)";
+          ctx.fillStyle = isLight ? primaryColor : secondaryColor;
           const x = startX + col * (width / cols);
           ctx.fillRect(x, gateY - 12 + row * 12, width / cols + 0.5, 12);
         }
       }
 
+      // Glowing finish gate pylons
       ctx.fillStyle = "#ffffff";
-      ctx.font = "700 11px Consolas, monospace";
+      ctx.beginPath();
+      ctx.arc(bounds.left, gateY, 6, 0, Math.PI * 2);
+      ctx.arc(bounds.right, gateY, 6, 0, Math.PI * 2);
+      ctx.fill();
+
+      ctx.font = "700 12px Consolas, monospace";
       ctx.textAlign = "center";
-      ctx.fillText("SECTOR EXIT", bounds.centerX, gateY - 18);
+      ctx.fillText(gateLabel, bounds.centerX, gateY - 19);
       ctx.restore();
     }
 

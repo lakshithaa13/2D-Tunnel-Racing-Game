@@ -118,6 +118,57 @@
         this._playTone({ type: "sine", startFreq: 659.25, endFreq: 880, duration: 0.3, gain: 0.1 });
       }, 190);
     }
+
+    playPrismPickup(comboMultiplier = 1) {
+      const pitchScale = 1 + Math.min(3, Math.max(0, comboMultiplier - 1)) * 0.1;
+      this._playTone({ type: "sine", startFreq: 659.25 * pitchScale, endFreq: 830.61 * pitchScale, duration: 0.11, gain: 0.08 });
+      setTimeout(() => {
+        this._playTone({ type: "triangle", startFreq: 830.61 * pitchScale, endFreq: 1174.66 * pitchScale, duration: 0.16, gain: 0.075 });
+      }, 55);
+      setTimeout(() => {
+        this._playTone({ type: "sine", startFreq: 1174.66 * pitchScale, endFreq: 1318.51 * pitchScale, duration: 0.18, gain: 0.065 });
+      }, 110);
+    }
+
+    playNearMiss() {
+      this._playTone({ type: "sine", startFreq: 760, endFreq: 320, duration: 0.11, gain: 0.055 });
+    }
+
+    playZoneShift(zoneName = "") {
+      const isDark = zoneName === "ECLIPSE" || zoneName === "SHADOW DRIFT";
+      this._playTone({
+        type: "sine",
+        startFreq: isDark ? 420 : 320,
+        endFreq: isDark ? 210 : 540,
+        duration: 0.24,
+        gain: 0.05,
+      });
+    }
+
+    playFinalVictory() {
+      this.unlock();
+      const notes = [523.25, 659.25, 783.99, 1046.5];
+      notes.forEach((freq, idx) => {
+        setTimeout(() => {
+          this._playTone({
+            type: idx === notes.length - 1 ? "sine" : "triangle",
+            startFreq: freq,
+            endFreq: freq * 1.02,
+            duration: idx === notes.length - 1 ? 0.55 : 0.2,
+            gain: idx === notes.length - 1 ? 0.11 : 0.085,
+          });
+          if (idx === notes.length - 1) {
+            this._playTone({
+              type: "triangle",
+              startFreq: 523.25,
+              endFreq: 523.25,
+              duration: 0.52,
+              gain: 0.06,
+            });
+          }
+        }, idx * 115);
+      });
+    }
   }
 
   TG.AudioManager = AudioManager;

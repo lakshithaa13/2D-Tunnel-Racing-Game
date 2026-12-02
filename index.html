@@ -206,10 +206,14 @@
 
       <!-- Victory Overlay -->
       <section id="victoryScreen" class="overlay-screen" aria-labelledby="victoryTitle" hidden>
-        <div class="panel compact-panel victory-panel">
-          <span class="sys-tag victory-tag">CORRIDOR EXIT REACHED</span>
+        <div id="victoryPanel" class="panel compact-panel victory-panel">
+          <span id="victoryTag" class="sys-tag victory-tag">CORRIDOR EXIT REACHED</span>
           <h2 id="victoryTitle" class="panel-heading victory-text">SECTOR CLEARED</h2>
-          <div id="victoryRecordBadge" class="record-badge hidden">NEW HIGH SCORE</div>
+          <div class="victory-badges">
+            <span id="victoryRankBadge" class="record-badge victory-rank-badge hidden">RANK S</span>
+            <span id="victoryRecordBadge" class="record-badge hidden">NEW HIGH SCORE</span>
+          </div>
+          <p id="victoryFinaleBanner" class="finale-banner hidden">ALL 5 SECTORS CONQUERED • CAMPAIGN COMPLETE</p>
           <p id="victoryObjectives" class="panel-copy victory-objectives"></p>
 
           <div class="stats-grid">

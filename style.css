@@ -683,6 +683,15 @@ kbd {
     0 0 44px rgba(0, 240, 255, 0.22);
 }
 
+.victory-panel.final-victory {
+  border-color: rgba(244, 114, 182, 0.58);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    0 24px 70px rgba(0, 0, 0, 0.78),
+    0 0 56px rgba(56, 189, 248, 0.32),
+    0 0 88px rgba(244, 114, 182, 0.22);
+}
+
 .victory-tag {
   color: var(--amber);
 }
@@ -690,6 +699,40 @@ kbd {
 .victory-text {
   color: var(--cyan);
   text-shadow: 0 0 24px rgba(0, 240, 255, 0.55);
+}
+
+.victory-panel.final-victory .victory-text {
+  background: linear-gradient(90deg, #38bdf8 0%, #6ee7b7 48%, #f472b6 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  text-shadow: none;
+}
+
+.victory-badges {
+  display: flex;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.victory-rank-badge {
+  background: rgba(56, 189, 248, 0.16);
+  border-color: #38bdf8;
+  color: #38bdf8;
+}
+
+.finale-banner {
+  margin: 2px 0 8px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  color: #6ee7b7;
+}
+
+.finale-banner.hidden {
+  display: none;
 }
 
 .panel-copy {

@@ -7,7 +7,23 @@
       this.width = width;
       this.height = height;
       this.particles = [];
+      this.theme = "level1";
       this.stars = this._createStars(56);
+    }
+
+    setTheme(theme = "level1") {
+      this.theme = theme;
+      const palette =
+        theme === "level4"
+          ? ["255, 77, 109", "255, 158, 0"]
+          : theme === "level5"
+            ? ["56, 189, 248", "244, 114, 182", "110, 231, 183"]
+            : theme === "level3"
+              ? ["0, 255, 170", "0, 240, 255"]
+              : ["255, 42, 133", "0, 240, 255"];
+      for (let i = 0; i < this.stars.length; i++) {
+        this.stars[i].tint = palette[i % palette.length];
+      }
     }
 
     _createStars(count) {
@@ -43,6 +59,25 @@
           maxLife: life,
           size: size * (0.7 + Math.random() * 0.6),
           color,
+        });
+      }
+    }
+
+    emitFirework(x, y, colors = ["#38bdf8", "#f472b6", "#6ee7b7", "#ffb800"]) {
+      const count = 26;
+      for (let i = 0; i < count; i++) {
+        const angle = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.18;
+        const speed = 90 + Math.random() * 190;
+        const life = 0.55 + Math.random() * 0.45;
+        this.particles.push({
+          x,
+          y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed,
+          life,
+          maxLife: life,
+          size: 2.2 + Math.random() * 2.4,
+          color: colors[i % colors.length],
         });
       }
     }

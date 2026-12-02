@@ -42,7 +42,11 @@
         victoryTopSpeed: document.getElementById("victoryTopSpeed"),
         victoryBestScore: document.getElementById("victoryBestScore"),
         victoryRecordBadge: document.getElementById("victoryRecordBadge"),
+        victoryRankBadge: document.getElementById("victoryRankBadge"),
+        victoryPanel: document.getElementById("victoryPanel"),
+        victoryTag: document.getElementById("victoryTag"),
         victoryTitle: document.getElementById("victoryTitle"),
+        victoryFinaleBanner: document.getElementById("victoryFinaleBanner"),
         victoryObjectives: document.getElementById("victoryObjectives"),
         victoryNextBtn: document.getElementById("victoryNextButton"),
         transitionScreen: document.getElementById("transitionScreen"),
@@ -111,9 +115,10 @@
       const isPaused = state === STATES.PAUSED;
       const isGameOver = state === STATES.GAME_OVER;
       const isVictory = state === STATES.VICTORY;
+      const isFinale = state === STATES.FINALE;
       const isTransition = state === STATES.TRANSITION;
 
-      this.els.hud.classList.toggle("hidden", isMenu || isTransition);
+      this.els.hud.classList.toggle("hidden", isMenu || isTransition || isFinale);
       if (this.els.objectiveBar) {
         this.els.objectiveBar.classList.toggle("hidden", !isPlaying);
       }
@@ -264,12 +269,30 @@
       topSpeedKmh,
       isNewRecord,
       levelTitle,
+      tagText,
       nextLabel,
       objectiveSummary,
+      rankLabel,
+      isFinalVictory = false,
     }) {
       if (!this.els.victoryScreen) return;
+      if (this.els.victoryPanel) {
+        this.els.victoryPanel.classList.toggle("final-victory", Boolean(isFinalVictory));
+      }
+      if (this.els.victoryTag) {
+        this.els.victoryTag.textContent = tagText || "CORRIDOR EXIT REACHED";
+      }
       if (this.els.victoryTitle) {
         this.els.victoryTitle.textContent = levelTitle || "SECTOR CLEARED";
+      }
+      if (this.els.victoryRankBadge) {
+        this.els.victoryRankBadge.classList.toggle("hidden", !rankLabel);
+        if (rankLabel) {
+          this.els.victoryRankBadge.textContent = rankLabel;
+        }
+      }
+      if (this.els.victoryFinaleBanner) {
+        this.els.victoryFinaleBanner.classList.toggle("hidden", !isFinalVictory);
       }
       if (this.els.victoryObjectives) {
         this.els.victoryObjectives.textContent = objectiveSummary || "";
@@ -278,7 +301,9 @@
         const hasNext = Boolean(nextLabel);
         this.els.victoryNextBtn.classList.toggle("hidden", !hasNext);
         if (hasNext) {
-          this.els.victoryNextBtn.textContent = `NEXT: ${nextLabel}`;
+          this.els.victoryNextBtn.textContent = nextLabel.startsWith("BONUS")
+            ? nextLabel
+            : `NEXT: ${nextLabel}`;
         }
       }
       this.els.victoryScore.textContent = String(Math.floor(score));

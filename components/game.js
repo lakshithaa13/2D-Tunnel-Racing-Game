@@ -52,6 +52,10 @@
       this.distance = 0;
       this.elapsed = 0;
       this.animationTime = 0;
+      this.lastLightingZone = "STANDARD";
+      this.finalSequenceTimer = 0;
+      this.fireworkTimer = 0;
+      this._pendingVictoryPayload = null;
       this.currentSpeed = this.difficulty.baseSpeed;
       this.topSpeedKmh = 0;
       this.shakeTimer = 0;
@@ -132,7 +136,7 @@
       document.getElementById("startButton")?.addEventListener("click", () => this.startGame());
       document.getElementById("retryButton")?.addEventListener("click", () => this.startGame());
       document.getElementById("victoryNextButton")?.addEventListener("click", () => {
-        const nextKey = this.difficulty.nextKey || "level2";
+        const nextKey = this.difficulty.nextKey || this.difficulty.bonusKey || "level2";
         this.transitionToNextLevel(nextKey);
       });
       document.getElementById("victoryPlayAgainButton")?.addEventListener("click", () => this.startGame());
@@ -167,6 +171,7 @@
       if (this.state === STATES.MENU) {
         this.tunnel.reset(this.difficulty);
         this.lighting.reset(this.difficulty);
+        this.particles.setTheme(this.difficulty.levelTheme);
       }
     }
 
@@ -197,9 +202,14 @@
       this.floatingPopups.length = 0;
       this.timedChallenge.active = false;
       this.particles.clear();
+      this.particles.setTheme(this.difficulty.levelTheme);
       this.tunnel.reset(this.difficulty);
       this.obstacles.reset(this.difficulty);
       this.lighting.reset(this.difficulty);
+      this.lastLightingZone = this.lighting.getActiveZone();
+      this.finalSequenceTimer = 0;
+      this.fireworkTimer = 0;
+      this._pendingVictoryPayload = null;
       this.setState(STATES.MENU);
     }
 
@@ -231,9 +241,14 @@
       this.timedChallenge.collected = 0;
 
       this.particles.clear();
+      this.particles.setTheme(this.difficulty.levelTheme);
       this.tunnel.reset(this.difficulty);
       this.obstacles.reset(this.difficulty);
       this.lighting.reset(this.difficulty);
+      this.lastLightingZone = this.lighting.getActiveZone();
+      this.finalSequenceTimer = 0;
+      this.fireworkTimer = 0;
+      this._pendingVictoryPayload = null;
       this.player.reset(this.difficulty);
       this.player.setPosition(
         this.tunnel.getBoundsAtY(this.player.y).centerX,
@@ -355,6 +370,7 @@
         if (progress > 0.5) {
           const nextDiff = DIFFICULTIES[this.transitionTargetKey];
           this.tunnel.difficulty = nextDiff;
+          this.particles.setTheme(nextDiff.levelTheme);
           this.lighting.lightingMode = nextDiff.levelTheme || "level1";
           this.lighting.isMultiZoneSector = nextDiff.levelTheme === "level3";
           this.lighting.isBlackoutSector =
@@ -370,11 +386,65 @@
         return;
       }
 
+      if (this.state === STATES.FINALE) {
+        const finaleSpeed = 320;
+        const finaleRatio = finaleSpeed / this.difficulty.baseSpeed;
+        this.currentSpeed = finaleSpeed;
+        this.boosting = true;
+        this.player.animTime += dt;
+        const centerX = this.tunnel.getBoundsAtY(this.player.y).centerX;
+        this.player.x += (centerX - this.player.x) * Math.min(1, dt * 6);
+        this.player.bankAngle *= Math.exp(-8 * dt);
+        this.particles.emitExhaust(this.player.x - 8, this.player.y + 18, COLORS.wallAuroraIce, finaleSpeed, true);
+        this.particles.emitExhaust(this.player.x + 8, this.player.y + 18, COLORS.wallAuroraRose, finaleSpeed, true);
+
+        for (let i = this.floatingPopups.length - 1; i >= 0; i--) {
+          const pop = this.floatingPopups[i];
+          pop.y -= 34 * dt;
+          pop.life -= dt;
+          if (pop.life <= 0) this.floatingPopups.splice(i, 1);
+        }
+        for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+          const sw = this.shockwaves[i];
+          sw.life -= dt;
+          if (sw.life <= 0) this.shockwaves.splice(i, 1);
+        }
+
+        this.fireworkTimer -= dt;
+        if (this.fireworkTimer <= 0) {
+          this.fireworkTimer = 0.28;
+          const fx = this.logicalWidth * (0.2 + Math.random() * 0.6);
+          const fy = this.logicalHeight * (0.16 + Math.random() * 0.36);
+          this.particles.emitFirework(fx, fy);
+          this.lighting.triggerIllumination("prismOrb", fx, fy);
+        }
+
+        this.tunnel.update(dt, finaleSpeed, this.distance, finaleRatio);
+        this.particles.update(dt, finaleSpeed);
+        this.lighting.update(dt, finaleSpeed, true);
+
+        this.finalSequenceTimer -= dt;
+        if (this.finalSequenceTimer <= 0 && this._pendingVictoryPayload) {
+          this.state = STATES.VICTORY;
+          this.hud.showVictory(this._pendingVictoryPayload);
+        }
+        return;
+      }
+
       if (this.state === STATES.VICTORY) {
         // Gentle celebratory drift after clearing the sector
         const victorySpeed = 180;
         const victoryRatio = victorySpeed / this.difficulty.baseSpeed;
         this.currentSpeed = victorySpeed;
+        if (this.difficulty.isFinalLevel) {
+          this.fireworkTimer -= dt;
+          if (this.fireworkTimer <= 0) {
+            this.fireworkTimer = 0.65;
+            const fx = this.logicalWidth * (0.18 + Math.random() * 0.64);
+            const fy = this.logicalHeight * (0.16 + Math.random() * 0.35);
+            this.particles.emitFirework(fx, fy);
+          }
+        }
         this.tunnel.update(dt, victorySpeed, this.distance, victoryRatio);
         this.particles.update(dt, victorySpeed);
         this.lighting.update(dt, victorySpeed, false);
@@ -458,6 +528,18 @@
       this.obstacles.update(dt, this.currentSpeed, this.elapsed, remainingMeters);
       this.particles.update(dt, this.currentSpeed);
       this.lighting.update(dt, this.currentSpeed, this.boosting);
+
+      const activeZone = this.lighting.getActiveZone();
+      if (activeZone !== this.lastLightingZone) {
+        this.lastLightingZone = activeZone;
+        if (this.elapsed > 0.6) {
+          this.audio.playZoneShift(activeZone);
+          if (activeZone === "ECLIPSE" || activeZone === "EMBER GLOW") {
+            const zColor = activeZone === "ECLIPSE" ? COLORS.wallSolarRed : COLORS.wallSolarGold;
+            this._spawnPopup(this.logicalWidth * 0.5, this.logicalHeight * 0.28, `ZONE // ${activeZone}`, zColor, 1.0);
+          }
+        }
+      }
 
       if (playerResult.hitWall) {
         // Wall boundary scrape: emit sparks & slight speed drag without leaving playable corridor
@@ -570,7 +652,7 @@
         this.player.boost = Math.min(100, this.player.boost + 35);
         const restored = this.player.addShield();
         this.score += prismPoints;
-        this.audio.playPickup(true, this.comboMultiplier + 1);
+        this.audio.playPrismPickup(this.comboMultiplier);
         this.hud.flashReward("score");
         this.shockwaves.push({
           x: col.impactX,
@@ -604,6 +686,7 @@
           PROGRESSION.nearMissPoints * col.nearMisses * this.difficulty.scoreMultiplier
         );
         this.score += missPoints;
+        this.audio.playNearMiss();
         this.particles.emitBurst(this.player.x, this.player.y, "#e879f9", 7, 50, 140, 2.2);
         this._spawnPopup(this.player.x, this.player.y - 32, `+${missPoints} CLOSE CALL`, "#e879f9", 0.75);
       }
@@ -718,9 +801,6 @@
         precisionBonus +
         boostMasterBonus;
 
-      this.audio.playVictory();
-      this.particles.emitBurst(this.player.x, this.player.y, COLORS.wallCyan, 28, 100, 320, 3.6);
-      this.particles.emitBurst(this.player.x, this.player.y, COLORS.amber, 22, 80, 260, 3.2);
       this._syncHud();
 
       let objectiveSummary = `ENERGY: ${this.energyCollected}/${this.difficulty.objectiveEnergy} ${energyMet ? "✓" : ""} • ${cleanRun ? "CLEAN RUN ✓" : "HULL INTACT ✓"}`;
@@ -733,28 +813,93 @@
       if (this.difficulty.parTimeSeconds) {
         objectiveSummary += ` • PAR ${this.difficulty.parTimeSeconds}s ${parMet ? "✓" : ""}`;
       }
+
+      const secondaryMet =
+        (!this.difficulty.objectiveNearMisses || nearMissMet) &&
+        (!this.difficulty.objectivePads || padsMet) &&
+        (!this.difficulty.parTimeSeconds || parMet);
+      const rankLabel =
+        energyMet && secondaryMet && cleanRun
+          ? "RANK S"
+          : energyMet && (secondaryMet || this.player.shields >= 2)
+            ? "RANK A"
+            : "RANK B";
+
+      const isFinalVictory = Boolean(this.difficulty.isFinalLevel);
       const nextKey = this.difficulty.nextKey;
-      const nextLabel = nextKey && DIFFICULTIES[nextKey] ? DIFFICULTIES[nextKey].label : null;
-      const levelTitle =
-        this.difficulty.label === "LEVEL 1" ||
-        this.difficulty.label === "LEVEL 2" ||
-        this.difficulty.label === "LEVEL 3" ||
-        this.difficulty.label === "LEVEL 4" ||
-        this.difficulty.label === "LEVEL 5"
+      const nextLabel = nextKey && DIFFICULTIES[nextKey]
+        ? DIFFICULTIES[nextKey].label
+        : this.difficulty.bonusKey && DIFFICULTIES[this.difficulty.bonusKey]
+          ? `BONUS: ${DIFFICULTIES[this.difficulty.bonusKey].label} MODE`
+          : null;
+      const levelTitle = isFinalVictory
+        ? "FINAL VICTORY"
+        : this.difficulty.label === "LEVEL 1" ||
+            this.difficulty.label === "LEVEL 2" ||
+            this.difficulty.label === "LEVEL 3" ||
+            this.difficulty.label === "LEVEL 4" ||
+            this.difficulty.label === "LEVEL 5"
           ? `${this.difficulty.label} CLEARED`
           : "SECTOR CLEARED";
+      const tagText = isFinalVictory
+        ? "AURORA SANCTUARY CONQUERED"
+        : this.difficulty.levelTheme === "level4"
+          ? "SOLAR FORGE EXIT REACHED"
+          : "CORRIDOR EXIT REACHED";
 
-      this.state = STATES.VICTORY;
       const isNewRecord = this.hud.saveBestScore(this.score);
-      this.hud.showVictory({
+      const victoryPayload = {
         score: this.score,
         elapsed: this.elapsed,
         topSpeedKmh: this.topSpeedKmh,
         isNewRecord,
         levelTitle,
+        tagText,
         nextLabel,
         objectiveSummary,
-      });
+        rankLabel,
+        isFinalVictory,
+      };
+
+      if (isFinalVictory) {
+        this.audio.playFinalVictory();
+        this.obstacles.entities.length = 0;
+        this.particles.emitFirework(this.player.x, this.player.y - 60);
+        this.particles.emitFirework(this.logicalWidth * 0.3, this.logicalHeight * 0.28);
+        this.particles.emitFirework(this.logicalWidth * 0.7, this.logicalHeight * 0.28);
+        this.shockwaves.push({
+          x: this.player.x,
+          y: this.player.y,
+          color: COLORS.wallAuroraIce,
+          life: 0.7,
+          maxLife: 0.7,
+          maxRadius: 240,
+        });
+        this._spawnPopup(
+          this.logicalWidth * 0.5,
+          this.logicalHeight * 0.34,
+          "SANCTUARY CLEARED // FINAL VICTORY!",
+          COLORS.wallAuroraIce,
+          2.0
+        );
+        this._spawnPopup(
+          this.logicalWidth * 0.5,
+          this.logicalHeight * 0.44,
+          "ALL 5 LEVELS CONQUERED!",
+          COLORS.wallAuroraRose,
+          2.0
+        );
+        this._pendingVictoryPayload = victoryPayload;
+        this.finalSequenceTimer = 2.1;
+        this.fireworkTimer = 0.25;
+        this.setState(STATES.FINALE);
+      } else {
+        this.audio.playVictory();
+        this.particles.emitBurst(this.player.x, this.player.y, COLORS.wallCyan, 28, 100, 320, 3.6);
+        this.particles.emitBurst(this.player.x, this.player.y, COLORS.amber, 22, 80, 260, 3.2);
+        this.state = STATES.VICTORY;
+        this.hud.showVictory(victoryPayload);
+      }
     }
 
     _handleDamage(x, y, sparkColor) {
@@ -1011,7 +1156,7 @@
 
       // Speed-synchronized 2D camera zoom & impact shake transformations
       const speedRatio =
-        this.state === STATES.PLAYING || this.state === STATES.TRANSITION
+        this.state === STATES.PLAYING || this.state === STATES.TRANSITION || this.state === STATES.FINALE
           ? this.currentSpeed / this.difficulty.baseSpeed
           : this.state === STATES.MENU
             ? 0.8
