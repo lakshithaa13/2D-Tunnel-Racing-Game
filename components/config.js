@@ -80,7 +80,9 @@ window.TunnelGame.CONFIG = {
 
   PLAYER: {
     yRatio: 0.81,
-    radius: 15,
+    width: 42,
+    height: 48,
+    radius: 16,
     maxSteerSpeed: 460,
     steerAccel: 2600,
     steerFriction: 11.5,
@@ -90,6 +92,26 @@ window.TunnelGame.CONFIG = {
     boostDrainRate: 36,
     boostRegenRate: 18,
     invulnDuration: 1.35,
+    animation: {
+      hoverSpeed: 5.2,
+      hoverAmplitude: 1.8,
+      pulseSpeed: 4.5,
+      thrusterFlickerSpeed: 28,
+      beaconPulseSpeed: 6.5,
+    },
+    spriteColors: {
+      hullTop: "#174273",
+      hullBottom: "#0a1c38",
+      hullOutline: "#5cf6ff",
+      noseHighlight: "#ffffff",
+      wingAccent: "#ff2a85",
+      cockpitCore: "#ffffff",
+      cockpitGlow: "#00f0ff",
+      thrusterNormal: "#00f0ff",
+      thrusterBoost: "#ff2a85",
+      underglowNormal: "rgba(0, 240, 255, 0.32)",
+      underglowBoost: "rgba(255, 42, 133, 0.42)",
+    },
   },
 
   TUNNEL: {

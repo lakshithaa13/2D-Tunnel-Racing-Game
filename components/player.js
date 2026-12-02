@@ -1,5 +1,6 @@
 /**
- * Player interceptor craft: physics, steering, boost energy, shield/invulnerability, and 2D rendering.
+ * Player entity controller: manages positioning, physical dimensions, steering,
+ * boost energy, shield/invulnerability state, and delegates 2D sprite rendering.
  */
 (function (TG) {
   const { COLORS, PLAYER } = TG.CONFIG;
@@ -8,16 +9,25 @@
     constructor(canvasWidth, canvasHeight) {
       this.canvasWidth = canvasWidth;
       this.canvasHeight = canvasHeight;
+
+      // Dimensions & collision footprint
+      this.width = PLAYER.width;
+      this.height = PLAYER.height;
       this.radius = PLAYER.radius;
+
+      // Sprite renderer
+      this.sprite = new TG.PlayerSprite(this.width, this.height);
+
       this.reset(TG.CONFIG.DIFFICULTIES.overdrive);
     }
 
     reset(difficulty) {
-      this.x = this.canvasWidth * 0.5;
-      this.y = this.canvasHeight * PLAYER.yRatio;
+      this.setPosition(this.canvasWidth * 0.5, this.canvasHeight * PLAYER.yRatio);
       this.vx = 0;
       this.bankAngle = 0;
+      this.animTime = 0;
       this.boost = 100;
+      this.braking = false;
       this.maxShields = difficulty.maxShields;
       this.shields = difficulty.maxShields;
       this.invulnTimer = 0;
@@ -25,46 +35,85 @@
       this.alive = true;
     }
 
+    setPosition(x, y) {
+      this.x = x;
+      this.y = y;
+    }
+
+    getBounds() {
+      return {
+        left: this.x - this.width * 0.5,
+        right: this.x + this.width * 0.5,
+        top: this.y - this.height * 0.5,
+        bottom: this.y + this.height * 0.5,
+        width: this.width,
+        height: this.height,
+        radius: this.radius,
+      };
+    }
+
     update(dt, input, tunnel, particles, forwardSpeed) {
       if (!this.alive) return { hitWall: false, boosting: false };
 
+      this.animTime += dt;
+      this.braking = input.isBraking;
+
+      this._updateTimers(dt);
+      this._updateMovement(dt, input);
+      const boosting = this._updateBoost(dt, input);
+      this._emitThrusterParticles(particles, forwardSpeed, boosting);
+      const hitWall = this._constrainToTunnel(tunnel);
+
+      return { hitWall, boosting };
+    }
+
+    _updateTimers(dt) {
       if (this.invulnTimer > 0) {
         this.invulnTimer = Math.max(0, this.invulnTimer - dt);
       }
       if (this.padBoostTimer > 0) {
         this.padBoostTimer = Math.max(0, this.padBoostTimer - dt);
       }
+    }
 
-      // Horizontal acceleration & smooth damping
+    _updateMovement(dt, input) {
       const axis = input.steerAxis;
       if (axis !== 0) {
         this.vx += axis * PLAYER.steerAccel * dt;
       } else {
         this.vx -= this.vx * Math.min(1, PLAYER.steerFriction * dt);
       }
+
       this.vx = Math.max(-PLAYER.maxSteerSpeed, Math.min(PLAYER.maxSteerSpeed, this.vx));
       this.x += this.vx * dt;
 
-      // Smooth ship banking angle
       const targetAngle = (this.vx / PLAYER.maxSteerSpeed) * PLAYER.maxBankAngle;
       this.bankAngle += (targetAngle - this.bankAngle) * Math.min(1, dt * 14);
+    }
 
-      // Boost resource handling
+    _updateBoost(dt, input) {
       const wantsBoost = input.isBoosting && this.boost > 1;
       const boosting = wantsBoost || this.padBoostTimer > 0;
+
       if (wantsBoost && this.padBoostTimer <= 0) {
         this.boost = Math.max(0, this.boost - PLAYER.boostDrainRate * dt);
       } else {
         this.boost = Math.min(100, this.boost + PLAYER.boostRegenRate * dt);
       }
 
-      // Emit thruster exhaust particles
-      const exhaustColor = boosting ? COLORS.wallMagenta : COLORS.wallCyan;
-      particles.emitExhaust(this.x - 7, this.y + 18, exhaustColor, forwardSpeed, boosting);
-      particles.emitExhaust(this.x + 7, this.y + 18, exhaustColor, forwardSpeed, boosting);
+      return boosting;
+    }
 
-      // Check tunnel wall collision and push ship back inside corridor
-      let hitWall = false;
+    _emitThrusterParticles(particles, forwardSpeed, boosting) {
+      const exhaustColor = boosting ? COLORS.wallMagenta : COLORS.wallCyan;
+      const exhaustY = this.y + this.height * 0.36;
+      const offsetX = this.width * 0.18;
+
+      particles.emitExhaust(this.x - offsetX, exhaustY, exhaustColor, forwardSpeed, boosting);
+      particles.emitExhaust(this.x + offsetX, exhaustY, exhaustColor, forwardSpeed, boosting);
+    }
+
+    _constrainToTunnel(tunnel) {
       const bounds = tunnel.getBoundsAtY(this.y);
       const minX = bounds.left + this.radius;
       const maxX = bounds.right - this.radius;
@@ -72,14 +121,16 @@
       if (this.x < minX) {
         this.x = minX;
         this.vx = Math.abs(this.vx) * 0.45 + 90;
-        hitWall = true;
-      } else if (this.x > maxX) {
-        this.x = maxX;
-        this.vx = -Math.abs(this.vx) * 0.45 - 90;
-        hitWall = true;
+        return true;
       }
 
-      return { hitWall, boosting };
+      if (this.x > maxX) {
+        this.x = maxX;
+        this.vx = -Math.abs(this.vx) * 0.45 - 90;
+        return true;
+      }
+
+      return false;
     }
 
     takeDamage() {
@@ -104,78 +155,17 @@
     render(ctx, boosting) {
       if (!this.alive) return;
 
-      // Flicker during post-hit invulnerability
-      if (this.invulnTimer > 0 && Math.floor(this.invulnTimer * 18) % 2 === 0) {
-        return;
-      }
-
-      ctx.save();
-      ctx.translate(this.x, this.y);
-      ctx.rotate(this.bankAngle);
-
-      // Thruster flame cone
-      const flameLen = boosting ? 28 + Math.random() * 10 : 14 + Math.random() * 5;
-      ctx.fillStyle = boosting ? COLORS.wallMagenta : COLORS.wallCyan;
-      ctx.shadowColor = boosting ? COLORS.wallMagenta : COLORS.wallCyan;
-      ctx.shadowBlur = 16;
-
-      ctx.beginPath();
-      ctx.moveTo(-9, 14);
-      ctx.lineTo(0, 14 + flameLen);
-      ctx.lineTo(9, 14);
-      ctx.closePath();
-      ctx.fill();
-
-      // Main interceptor hull
-      ctx.shadowColor = COLORS.wallCyan;
-      ctx.shadowBlur = 14;
-      ctx.fillStyle = "#0c2240";
-      ctx.strokeStyle = COLORS.wallCyan;
-      ctx.lineWidth = 2.2;
-
-      ctx.beginPath();
-      ctx.moveTo(0, -22);
-      ctx.lineTo(18, 15);
-      ctx.lineTo(6, 10);
-      ctx.lineTo(0, 16);
-      ctx.lineTo(-6, 10);
-      ctx.lineTo(-18, 15);
-      ctx.closePath();
-      ctx.fill();
-      ctx.stroke();
-
-      // Inner magenta wing accent
-      ctx.shadowBlur = 0;
-      ctx.strokeStyle = COLORS.wallMagenta;
-      ctx.lineWidth = 1.5;
-      ctx.beginPath();
-      ctx.moveTo(0, -12);
-      ctx.lineTo(10, 8);
-      ctx.lineTo(0, 5);
-      ctx.lineTo(-10, 8);
-      ctx.closePath();
-      ctx.stroke();
-
-      // Glowing cockpit core
-      ctx.fillStyle = "#ffffff";
-      ctx.beginPath();
-      ctx.moveTo(0, -10);
-      ctx.lineTo(4, 2);
-      ctx.lineTo(0, 6);
-      ctx.lineTo(-4, 2);
-      ctx.closePath();
-      ctx.fill();
-
-      // Invulnerability shield ring
-      if (this.invulnTimer > 0) {
-        ctx.strokeStyle = "rgba(255, 42, 133, 0.75)";
-        ctx.lineWidth = 2;
-        ctx.beginPath();
-        ctx.arc(0, 0, this.radius + 9, 0, Math.PI * 2);
-        ctx.stroke();
-      }
-
-      ctx.restore();
+      this.sprite.render(ctx, {
+        x: this.x,
+        y: this.y,
+        bankAngle: this.bankAngle,
+        animTime: this.animTime,
+        boosting,
+        braking: this.braking,
+        invulnTimer: this.invulnTimer,
+        shields: this.shields,
+        radius: this.radius,
+      });
     }
   }
 

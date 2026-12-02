@@ -170,7 +170,10 @@
       this.tunnel.reset(this.difficulty);
       this.obstacles.reset(this.difficulty);
       this.player.reset(this.difficulty);
-      this.player.x = this.tunnel.getBoundsAtY(this.player.y).centerX;
+      this.player.setPosition(
+        this.tunnel.getBoundsAtY(this.player.y).centerX,
+        this.player.y
+      );
 
       this.setState(STATES.PLAYING);
       this._syncHud();
