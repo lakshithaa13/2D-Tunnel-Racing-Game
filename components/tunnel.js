@@ -1,6 +1,7 @@
 /**
  * Procedural 2D scrolling tunnel generator and renderer.
- * Maintains evenly spaced horizontal slices from top to bottom of the viewport.
+ * Maintains evenly spaced horizontal slices from top to bottom of the viewport
+ * and renders futuristic walls, floor markings, neon borders, and 2D depth effects.
  */
 (function (TG) {
   const { COLORS, TUNNEL } = TG.CONFIG;
@@ -12,6 +13,7 @@
       this.segHeight = TUNNEL.segmentHeight;
       this.slices = [];
       this.generatedLength = 0;
+      this.parallaxOffset = 0;
       this.difficulty = TG.CONFIG.DIFFICULTIES.overdrive;
       this.targetDrift = 0;
       this.currentDrift = 0;
@@ -23,6 +25,7 @@
       this.difficulty = difficulty;
       this.slices = [];
       this.generatedLength = 0;
+      this.parallaxOffset = 0;
       this.targetDrift = 0;
       this.currentDrift = 0;
       this.driftTimer = 1.5;
@@ -79,6 +82,8 @@
       this.currentDrift += (this.targetDrift - this.currentDrift) * Math.min(1, dt * 1.4);
 
       const dy = scrollSpeed * dt;
+      this.parallaxOffset = (this.parallaxOffset + dy * 0.42) % 64;
+
       for (const slice of this.slices) {
         slice.y += dy;
       }
@@ -173,8 +178,92 @@
       if (this.slices.length < 2) return;
 
       ctx.save();
+      this._drawBackdropGrid(ctx, boostActive);
+      this._drawSideWallBevels(ctx, -1, COLORS.wallCyan, boostActive);
+      this._drawSideWallBevels(ctx, 1, COLORS.wallMagenta, boostActive);
+      this._drawTunnelInterior(ctx, boostActive);
+      this._drawFloorMarkings(ctx, boostActive);
+      this._drawNeonBorders(ctx, boostActive);
+      this._drawHorizonFade(ctx);
+      ctx.restore();
+    }
 
-      // 1. Tunnel interior polygon
+    _drawBackdropGrid(ctx, boostActive) {
+      // Subtle dark outer void grid scrolling slower than the foreground track for parallax depth
+      ctx.save();
+      ctx.strokeStyle = boostActive
+        ? "rgba(0, 240, 255, 0.065)"
+        : "rgba(0, 240, 255, 0.038)";
+      ctx.lineWidth = 1;
+
+      const step = 64;
+      for (let x = step; x < this.width; x += step) {
+        ctx.beginPath();
+        ctx.moveTo(x, 0);
+        ctx.lineTo(x, this.height);
+        ctx.stroke();
+      }
+
+      for (let y = this.parallaxOffset - step; y < this.height; y += step) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(this.width, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    _drawSideWallBevels(ctx, side, color, boostActive) {
+      // Perspective-inspired outer trench bevel flanking each tunnel edge
+      const bevelOffset = 28;
+      ctx.save();
+
+      ctx.beginPath();
+      for (let i = 0; i < this.slices.length; i++) {
+        const s = this.slices[i];
+        const innerX = s.centerX + side * s.halfWidth;
+        if (i === 0) ctx.moveTo(innerX, s.y);
+        else ctx.lineTo(innerX, s.y);
+      }
+      for (let i = this.slices.length - 1; i >= 0; i--) {
+        const s = this.slices[i];
+        const depthScale = 0.72 + Math.max(0, Math.min(1, s.y / this.height)) * 0.45;
+        const outerX = s.centerX + side * (s.halfWidth + bevelOffset * depthScale);
+        ctx.lineTo(outerX, s.y);
+      }
+      ctx.closePath();
+
+      const grad = ctx.createLinearGradient(0, 0, 0, this.height);
+      grad.addColorStop(0, COLORS.tunnelWallOuter);
+      grad.addColorStop(1, COLORS.tunnelWallBevel);
+      ctx.fillStyle = grad;
+      ctx.fill();
+
+      // Angled structural struts along the recessed wall face
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.4;
+      for (let i = 0; i < this.slices.length; i++) {
+        const s = this.slices[i];
+        if (s.index % 4 !== 0) continue;
+
+        const progress = Math.max(0, Math.min(1, s.y / this.height));
+        const depthScale = 0.72 + progress * 0.45;
+        const innerX = s.centerX + side * s.halfWidth;
+        const outerX = s.centerX + side * (s.halfWidth + bevelOffset * depthScale);
+
+        ctx.globalAlpha = (boostActive ? 0.36 : 0.22) * (0.4 + progress * 0.6);
+        ctx.beginPath();
+        ctx.moveTo(innerX, s.y);
+        ctx.lineTo(outerX, s.y - 10 * depthScale);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    _drawTunnelInterior(ctx, boostActive) {
+      ctx.save();
+
       ctx.beginPath();
       ctx.moveTo(this.slices[0].centerX - this.slices[0].halfWidth, this.slices[0].y);
       for (let i = 1; i < this.slices.length; i++) {
@@ -187,26 +276,68 @@
       }
       ctx.closePath();
 
-      ctx.fillStyle = COLORS.tunnelFloor;
+      // Depth-shaded floor gradient (dark horizon -> richer foreground)
+      const floorGrad = ctx.createLinearGradient(0, 0, 0, this.height);
+      floorGrad.addColorStop(0, COLORS.tunnelFloorTop);
+      floorGrad.addColorStop(0.55, "#071024");
+      floorGrad.addColorStop(1, COLORS.tunnelFloorBottom);
+      ctx.fillStyle = floorGrad;
       ctx.fill();
 
-      // 2. Interior structural ribs & center guide dashes
-      ctx.lineWidth = 1.2;
+      // Subtle glowing center energy channel
+      ctx.clip();
+      ctx.strokeStyle = boostActive
+        ? "rgba(0, 240, 255, 0.11)"
+        : COLORS.tunnelFloorCenter;
+      ctx.lineWidth = 54;
+      ctx.beginPath();
+      ctx.moveTo(this.slices[0].centerX, this.slices[0].y);
+      for (let i = 1; i < this.slices.length; i++) {
+        ctx.lineTo(this.slices[i].centerX, this.slices[i].y);
+      }
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    _drawFloorMarkings(ctx, boostActive) {
+      ctx.save();
+
+      // 1. Perspective-weighted horizontal floor ribs
       for (let i = 0; i < this.slices.length; i++) {
         const s = this.slices[i];
-        if (s.index % 5 === 0) {
-          ctx.strokeStyle = boostActive ? "rgba(0, 240, 255, 0.16)" : COLORS.tunnelRib;
-          ctx.beginPath();
-          ctx.moveTo(s.centerX - s.halfWidth + 4, s.y);
-          ctx.lineTo(s.centerX + s.halfWidth - 4, s.y);
-          ctx.stroke();
-        }
+        if (s.index % 5 !== 0) continue;
+
+        const depth = Math.max(0, Math.min(1, s.y / this.height));
+        ctx.globalAlpha = (boostActive ? 0.95 : 0.7) * (0.35 + depth * 0.65);
+        ctx.strokeStyle = COLORS.tunnelRib;
+        ctx.lineWidth = 0.9 + depth * 1.1;
+        ctx.beginPath();
+        ctx.moveTo(s.centerX - s.halfWidth + 5, s.y);
+        ctx.lineTo(s.centerX + s.halfWidth - 5, s.y);
+        ctx.stroke();
       }
 
-      // Scrolling dashed lane dividers (dividing tunnel into TUNNEL.laneCount lanes)
+      ctx.globalAlpha = 1;
+
+      // 2. Inner shoulder safety lines along left and right floor edges
+      ctx.strokeStyle = COLORS.tunnelShoulderLine;
+      ctx.lineWidth = 1.3;
+      for (const side of [-1, 1]) {
+        ctx.beginPath();
+        for (let i = 0; i < this.slices.length; i++) {
+          const s = this.slices[i];
+          const x = s.centerX + side * (s.halfWidth * 0.91);
+          if (i === 0) ctx.moveTo(x, s.y);
+          else ctx.lineTo(x, s.y);
+        }
+        ctx.stroke();
+      }
+
+      // 3. Scrolling dashed lane dividers (dividing tunnel into TUNNEL.laneCount lanes)
       const laneCount = TUNNEL.laneCount;
-      ctx.strokeStyle = boostActive ? "rgba(0, 240, 255, 0.22)" : COLORS.tunnelCenterLine;
-      ctx.lineWidth = 1.8;
+      ctx.strokeStyle = boostActive ? "rgba(0, 240, 255, 0.28)" : COLORS.tunnelCenterLine;
+      ctx.lineWidth = 1.9;
 
       for (let lane = 1; lane < laneCount; lane++) {
         const offsetRatio = -1 + (2 * lane) / laneCount;
@@ -214,7 +345,6 @@
         for (let i = 0; i < this.slices.length - 1; i++) {
           const a = this.slices[i];
           const b = this.slices[i + 1];
-          // Slice-anchored dashes scroll naturally with tunnel speed
           if (a.index % 4 < 2) {
             ctx.moveTo(a.centerX + a.halfWidth * offsetRatio, a.y);
             ctx.lineTo(b.centerX + b.halfWidth * offsetRatio, b.y);
@@ -223,24 +353,63 @@
         ctx.stroke();
       }
 
-      // 3. Glowing tunnel walls (outer bloom + sharp core)
-      this._drawWallPath(ctx, -1, COLORS.wallCyan, boostActive ? 18 : 12, 5, 0.28);
-      this._drawWallPath(ctx, -1, COLORS.wallCyan, 0, 2.5, 0.95);
-
-      this._drawWallPath(ctx, 1, COLORS.wallMagenta, boostActive ? 18 : 12, 5, 0.28);
-      this._drawWallPath(ctx, 1, COLORS.wallMagenta, 0, 2.5, 0.95);
-
-      // 4. Wall edge ticks for speed feedback
-      ctx.fillStyle = "rgba(255, 255, 255, 0.45)";
+      // 4. Scrolling directional floor chevrons in the center lane
+      ctx.lineWidth = 1.8;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
       for (let i = 0; i < this.slices.length; i++) {
         const s = this.slices[i];
-        if (s.index % 4 === 0) {
-          ctx.fillRect(s.centerX - s.halfWidth - 5, s.y - 1.5, 7, 3);
-          ctx.fillRect(s.centerX + s.halfWidth - 2, s.y - 1.5, 7, 3);
-        }
+        if (s.index % 12 !== 0) continue;
+
+        const depth = Math.max(0, Math.min(1, s.y / this.height));
+        const chevronW = Math.min(24, s.halfWidth * 0.16) * (0.75 + depth * 0.35);
+        const chevronH = 8 + depth * 5;
+
+        ctx.strokeStyle = boostActive
+          ? `rgba(255, 42, 133, ${0.18 + depth * 0.25})`
+          : `rgba(0, 240, 255, ${0.10 + depth * 0.18})`;
+
+        ctx.beginPath();
+        ctx.moveTo(s.centerX - chevronW, s.y + chevronH);
+        ctx.lineTo(s.centerX, s.y);
+        ctx.lineTo(s.centerX + chevronW, s.y + chevronH);
+        ctx.stroke();
       }
 
       ctx.restore();
+    }
+
+    _drawNeonBorders(ctx, boostActive) {
+      // Multi-pass outer glow + vibrant core + specular white highlight
+      this._drawWallPath(ctx, -1, COLORS.wallCyan, boostActive ? 22 : 14, 6, 0.3);
+      this._drawWallPath(ctx, -1, COLORS.wallCyan, 0, 2.8, 0.96);
+      this._drawWallPath(ctx, -1, COLORS.white, 0, 1, 0.55);
+
+      this._drawWallPath(ctx, 1, COLORS.wallMagenta, boostActive ? 22 : 14, 6, 0.3);
+      this._drawWallPath(ctx, 1, COLORS.wallMagenta, 0, 2.8, 0.96);
+      this._drawWallPath(ctx, 1, COLORS.white, 0, 1, 0.55);
+
+      // Scrolling neon border ticks for speed sensation
+      ctx.save();
+      ctx.fillStyle = "rgba(255, 255, 255, 0.55)";
+      for (let i = 0; i < this.slices.length; i++) {
+        const s = this.slices[i];
+        if (s.index % 4 === 0) {
+          ctx.fillRect(s.centerX - s.halfWidth - 6, s.y - 1.5, 8, 3);
+          ctx.fillRect(s.centerX + s.halfWidth - 2, s.y - 1.5, 8, 3);
+        }
+      }
+      ctx.restore();
+    }
+
+    _drawHorizonFade(ctx) {
+      // Soft atmospheric fade at top edge so incoming corridor emerges cleanly
+      const fadeGrad = ctx.createLinearGradient(0, 0, 0, 68);
+      fadeGrad.addColorStop(0, "rgba(3, 6, 15, 0.88)");
+      fadeGrad.addColorStop(1, "rgba(3, 6, 15, 0)");
+
+      ctx.fillStyle = fadeGrad;
+      ctx.fillRect(0, 0, this.width, 68);
     }
 
     renderFinishGate(ctx, remainingMeters, playerY) {

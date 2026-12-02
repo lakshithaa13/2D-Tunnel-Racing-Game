@@ -16,9 +16,10 @@
         list.push({
           x: Math.random() * this.width,
           y: Math.random() * this.height,
-          len: 6 + Math.random() * 18,
-          speedFactor: 0.28 + Math.random() * 0.6,
-          alpha: 0.14 + Math.random() * 0.35,
+          len: 8 + Math.random() * 20,
+          speedFactor: 0.25 + Math.random() * 0.65,
+          alpha: 0.14 + Math.random() * 0.36,
+          tint: i % 5 === 0 ? "255, 42, 133" : "0, 240, 255",
         });
       }
       return list;
@@ -89,8 +90,9 @@
       ctx.save();
       ctx.lineCap = "round";
       for (const star of this.stars) {
-        ctx.strokeStyle = `rgba(0, 240, 255, ${star.alpha})`;
-        ctx.lineWidth = 1.3;
+        const boostAlpha = Math.min(0.7, star.alpha * (0.9 + boostFactor * 0.25));
+        ctx.strokeStyle = `rgba(${star.tint}, ${boostAlpha})`;
+        ctx.lineWidth = boostFactor > 1.2 ? 1.7 : 1.3;
         ctx.beginPath();
         ctx.moveTo(star.x, star.y);
         ctx.lineTo(star.x, star.y - star.len * boostFactor);
