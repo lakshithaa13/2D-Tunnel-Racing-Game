@@ -31,6 +31,7 @@
       this.tunnel = new TG.Tunnel(CANVAS_WIDTH, CANVAS_HEIGHT);
       this.obstacles = new TG.ObstacleManager(this.tunnel, CANVAS_HEIGHT);
       this.player = new TG.Player(CANVAS_WIDTH, CANVAS_HEIGHT);
+      this.lighting = new TG.LightingSystem(CANVAS_WIDTH, CANVAS_HEIGHT);
 
       this.state = STATES.MENU;
       this.difficultyKey = "overdrive";
@@ -150,6 +151,7 @@
       this.particles.clear();
       this.tunnel.reset(this.difficulty);
       this.obstacles.reset(this.difficulty);
+      this.lighting.reset();
       this.setState(STATES.MENU);
     }
 
@@ -169,6 +171,7 @@
       this.particles.clear();
       this.tunnel.reset(this.difficulty);
       this.obstacles.reset(this.difficulty);
+      this.lighting.reset();
       this.player.reset(this.difficulty);
       this.player.setPosition(
         this.tunnel.getBoundsAtY(this.player.y).centerX,
@@ -237,6 +240,7 @@
         this.currentSpeed = menuSpeed;
         this.tunnel.update(dt, menuSpeed, 0, menuRatio);
         this.particles.update(dt, menuSpeed);
+        this.lighting.update(dt, menuSpeed, false);
         this.boosting = false;
         return;
       }
@@ -248,6 +252,7 @@
         this.currentSpeed = victorySpeed;
         this.tunnel.update(dt, victorySpeed, this.distance, victoryRatio);
         this.particles.update(dt, victorySpeed);
+        this.lighting.update(dt, victorySpeed, false);
         return;
       }
 
@@ -299,6 +304,7 @@
       this.tunnel.update(dt, this.currentSpeed, this.distance, speedRatio);
       this.obstacles.update(dt, this.currentSpeed, this.elapsed);
       this.particles.update(dt, this.currentSpeed);
+      this.lighting.update(dt, this.currentSpeed, this.boosting);
 
       if (playerResult.hitWall) {
         // Wall boundary scrape: emit sparks & slight speed drag without leaving playable corridor
@@ -317,18 +323,21 @@
         this.player.boost = Math.min(100, this.player.boost + 24);
         this.score += 120 * this.difficulty.scoreMultiplier;
         this.audio.playBoostPad();
+        this.lighting.triggerIllumination("boostPad", this.player.x, this.player.y);
         this.particles.emitBurst(this.player.x, this.player.y, COLORS.wallCyan, 16, 80, 260, 3);
       }
       if (col.collectedOrb) {
         this.player.boost = Math.min(100, this.player.boost + 28);
         this.score += 150 * this.difficulty.scoreMultiplier;
         this.audio.playPickup(false);
+        this.lighting.triggerIllumination("orb", col.impactX, col.impactY);
         this.particles.emitBurst(col.impactX, col.impactY, COLORS.wallCyan, 14, 70, 210, 3);
       }
       if (col.collectedShield) {
         this.player.addShield();
         this.score += 200 * this.difficulty.scoreMultiplier;
         this.audio.playPickup(true);
+        this.lighting.triggerIllumination("shield", col.impactX, col.impactY);
         this.particles.emitBurst(col.impactX, col.impactY, COLORS.wallMagenta, 18, 80, 240, 3.2);
       }
       if (col.hitHazard) {
@@ -369,6 +378,7 @@
 
       this.shakeTimer = 0.25;
       this.shakeIntensity = 8;
+      this.lighting.triggerIllumination("impact", x, y);
       this.particles.emitBurst(x, y, sparkColor, 24, 90, 300, 3.4);
 
       if (!this.player.alive) {
@@ -434,11 +444,23 @@
         if (remainingMeters <= 60) {
           this.tunnel.renderFinishGate(ctx, remainingMeters, this.player.y);
         }
-        this.obstacles.render(ctx);
+        this.obstacles.render(ctx, this.lighting, this.player);
         this.player.render(ctx, this.boosting);
       }
 
       this.particles.render(ctx);
+
+      this.lighting.render(ctx, {
+        tunnel: this.tunnel,
+        obstacles: this.obstacles,
+        player: this.player,
+        isMenu: this.state === STATES.MENU,
+      });
+
+      if (this.state !== STATES.MENU) {
+        this.obstacles.renderEmissiveHints(ctx, this.lighting, this.player);
+      }
+
       ctx.restore();
     }
   }

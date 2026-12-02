@@ -22,6 +22,7 @@ A modular, pure 2D HTML5 Canvas tunnel racing game featuring a dark futuristic i
     ├── obstacles.js       # Barriers, moving sentinel drones, boost pads, and pickups
     ├── playerSprite.js    # 2D futuristic craft sprite geometry, glow effects, and animation
     ├── player.js          # Interceptor positioning, physics, boost gauge, and shields
+    ├── lighting.js        # 2D dynamic lightmap, headlight cone, shadow zones, and flashes
     ├── hud.js             # HUD telemetry, overlay transitions, and localStorage high score
     └── game.js            # Core requestAnimationFrame loop and state machine
 ```

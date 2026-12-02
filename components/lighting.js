@@ -1,0 +1,335 @@
+/**
+ * 2D dynamic lighting system using an offscreen Canvas lightmap.
+ * Combines smooth vertical darkness falloff, scrolling dark visibility zones,
+ * player headlight cone, entity light sources, temporary illumination pulses,
+ * and gradual obstacle reveal while preserving gameplay fairness.
+ */
+(function (TG) {
+  const { COLORS, LIGHTING } = TG.CONFIG;
+
+  class LightingSystem {
+    constructor(width, height) {
+      this.width = width;
+      this.height = height;
+
+      // Offscreen 2D lightmap buffer
+      this.lightCanvas = document.createElement("canvas");
+      this.lightCanvas.width = width;
+      this.lightCanvas.height = height;
+      this.lightCtx = this.lightCanvas.getContext("2d");
+
+      this.flashes = [];
+      this.shadowZones = [];
+      this.reset();
+    }
+
+    reset() {
+      this.flashes.length = 0;
+      this.headlightLength = LIGHTING.headlightRange;
+      this.headlightSpread = LIGHTING.headlightSpread;
+      this.boostBlend = 0;
+      this.ambientLift = 0;
+
+      // Smooth scrolling dark visibility bands separated generously along the track
+      this.shadowZones = [
+        { y: -140, height: 170, intensity: 0.22 },
+        { y: 260, height: 190, intensity: 0.18 },
+      ];
+    }
+
+    triggerIllumination(type, x, y) {
+      if (type === "orb") {
+        this.ambientLift = Math.max(this.ambientLift, 0.52);
+        this.flashes.push({
+          kind: "pulse",
+          x,
+          y,
+          radius: 45,
+          maxRadius: 520,
+          color: COLORS.wallCyan,
+          alpha: 0.72,
+          life: LIGHTING.flashDurationOrb,
+          maxLife: LIGHTING.flashDurationOrb,
+        });
+      } else if (type === "boostPad") {
+        this.ambientLift = Math.max(this.ambientLift, 0.65);
+        this.flashes.push({
+          kind: "pulse",
+          x,
+          y,
+          radius: 50,
+          maxRadius: 580,
+          color: COLORS.amber,
+          alpha: 0.78,
+          life: LIGHTING.flashDurationBoost,
+          maxLife: LIGHTING.flashDurationBoost,
+        });
+      } else if (type === "shield") {
+        this.ambientLift = Math.max(this.ambientLift, 0.45);
+        this.flashes.push({
+          kind: "pulse",
+          x,
+          y,
+          radius: 40,
+          maxRadius: 460,
+          color: COLORS.wallMagenta,
+          alpha: 0.75,
+          life: 1.4,
+          maxLife: 1.4,
+        });
+      } else if (type === "impact") {
+        this.flashes.push({
+          kind: "burst",
+          x,
+          y,
+          radius: 170,
+          maxRadius: 210,
+          color: COLORS.danger,
+          alpha: 0.9,
+          life: LIGHTING.flashDurationImpact,
+          maxLife: LIGHTING.flashDurationImpact,
+        });
+      }
+    }
+
+    update(dt, scrollSpeed, boosting) {
+      // Smooth light transitions for boost state and temporary ambient lift
+      const targetBoost = boosting ? 1 : 0;
+      this.boostBlend += (targetBoost - this.boostBlend) * Math.min(1, dt * 6);
+
+      const targetLength =
+        LIGHTING.headlightRange + this.boostBlend * LIGHTING.headlightBoostBonus;
+      const targetSpread = LIGHTING.headlightSpread + this.boostBlend * 32;
+      this.headlightLength += (targetLength - this.headlightLength) * Math.min(1, dt * 6);
+      this.headlightSpread += (targetSpread - this.headlightSpread) * Math.min(1, dt * 6);
+
+      if (this.ambientLift > 0) {
+        this.ambientLift = Math.max(0, this.ambientLift - dt * 0.42);
+      }
+
+      // Scroll dark visibility zones along the tunnel
+      for (const zone of this.shadowZones) {
+        zone.y += scrollSpeed * 0.85 * dt;
+        if (zone.y - zone.height * 0.5 > this.height + 60) {
+          zone.y = -zone.height * 0.5 - 120;
+        }
+      }
+
+      // Update temporary illumination flashes
+      for (let i = this.flashes.length - 1; i >= 0; i--) {
+        const f = this.flashes[i];
+        f.life -= dt;
+        if (f.life <= 0) {
+          this.flashes.splice(i, 1);
+          continue;
+        }
+        const progress = 1 - f.life / f.maxLife;
+        f.currentRadius = f.radius + (f.maxRadius - f.radius) * progress;
+      }
+    }
+
+    getEntityVisibility(entity, player) {
+      // 1. Gradual approach curve: softly visible at horizon, 100% well before player
+      const fullY = this.height * LIGHTING.fullVisibilityYRatio;
+      const approach = Math.max(0, Math.min(1, (entity.y + 24) / (fullY + 24)));
+      const smoothApproach = approach * approach * (3 - 2 * approach);
+      let vis =
+        LIGHTING.minObstacleVisibility +
+        (1 - LIGHTING.minObstacleVisibility) * smoothApproach;
+
+      // 2. Headlight cone illumination ahead of player
+      if (player && player.alive) {
+        const dyAhead = player.y - entity.y;
+        if (dyAhead >= -40 && dyAhead <= this.headlightLength) {
+          const t = Math.max(0, dyAhead / this.headlightLength);
+          const coneHalfW = 46 + t * this.headlightSpread;
+          const dx = Math.abs(entity.x - player.x);
+          if (dx <= coneHalfW) {
+            const radialFactor = (1 - dx / coneHalfW) * (1 - t * 0.55);
+            vis = Math.max(vis, 0.55 + radialFactor * 0.55);
+          }
+        }
+      }
+
+      // 3. Temporary illumination pulses & ambient corridor lift
+      if (this.ambientLift > 0) {
+        vis = Math.max(vis, Math.min(1, LIGHTING.minObstacleVisibility + this.ambientLift * 0.85));
+      }
+      for (const f of this.flashes) {
+        const r = f.currentRadius || f.radius;
+        const dx = entity.x - f.x;
+        const dy = entity.y - f.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < r) {
+          const fade = f.life / f.maxLife;
+          vis = Math.max(vis, 0.5 + 0.5 * fade * (1 - dist / r));
+        }
+      }
+
+      return Math.max(LIGHTING.minObstacleVisibility, Math.min(1, vis));
+    }
+
+    render(ctx, { tunnel, obstacles, player, isMenu }) {
+      const lctx = this.lightCtx;
+      lctx.save();
+      lctx.clearRect(0, 0, this.width, this.height);
+
+      // 1. Base darkness gradient (darker horizon -> clear foreground)
+      const lift = 1 - this.ambientLift * 0.65;
+      const baseGrad = lctx.createLinearGradient(0, 0, 0, this.height);
+      baseGrad.addColorStop(
+        0,
+        `rgba(2, 4, 12, ${(LIGHTING.horizonDarkness * lift).toFixed(3)})`
+      );
+      baseGrad.addColorStop(
+        0.52,
+        `rgba(3, 6, 16, ${(LIGHTING.midDarkness * lift).toFixed(3)})`
+      );
+      baseGrad.addColorStop(
+        1,
+        `rgba(4, 8, 20, ${(LIGHTING.nearDarkness * lift).toFixed(3)})`
+      );
+
+      lctx.globalCompositeOperation = "source-over";
+      lctx.fillStyle = baseGrad;
+      lctx.fillRect(0, 0, this.width, this.height);
+
+      // 2. Dark visibility zones (capped below maxShadowDarkness so tunnel stays readable)
+      for (const zone of this.shadowZones) {
+        const halfH = zone.height * 0.5;
+        const top = zone.y - halfH;
+        const bottom = zone.y + halfH;
+        const zGrad = lctx.createLinearGradient(0, top, 0, bottom);
+        const peak = Math.min(0.32, zone.intensity * lift);
+        zGrad.addColorStop(0, "rgba(1, 3, 10, 0)");
+        zGrad.addColorStop(0.5, `rgba(1, 3, 10, ${peak.toFixed(3)})`);
+        zGrad.addColorStop(1, "rgba(1, 3, 10, 0)");
+        lctx.fillStyle = zGrad;
+        lctx.fillRect(0, top, this.width, zone.height);
+      }
+
+      // 3. Carve out dynamic light sources
+      lctx.globalCompositeOperation = "destination-out";
+
+      // Tunnel wall beacon lights along corridor edges
+      if (tunnel && tunnel.slices) {
+        for (const s of tunnel.slices) {
+          if (s.index % 8 !== 0) continue;
+          const depth = Math.max(0.25, Math.min(1, s.y / this.height));
+          this._punchLight(lctx, s.centerX - s.halfWidth, s.y, 44, 0.45 * depth);
+          this._punchLight(lctx, s.centerX + s.halfWidth, s.y, 44, 0.45 * depth);
+        }
+      }
+
+      if (!isMenu && player && player.alive) {
+        // Player craft halo + forward-sweeping headlight cone
+        this._punchLight(lctx, player.x, player.y, LIGHTING.playerHaloRadius, 0.96);
+        this._punchHeadlightCone(lctx, player);
+      }
+
+      // Entity self-illumination pools (scaled gently with approach visibility)
+      if (!isMenu && obstacles) {
+        for (const e of obstacles.entities) {
+          const vis = this.getEntityVisibility(e, player);
+          const radius =
+            e.kind === "barrier"
+              ? 68
+              : e.kind === "boostPad"
+                ? 74
+                : 58;
+          this._punchLight(lctx, e.x, e.y, radius * (0.65 + vis * 0.45), 0.72 * vis);
+        }
+      }
+
+      // Temporary illumination flashes
+      for (const f of this.flashes) {
+        const fade = f.life / f.maxLife;
+        const r = f.currentRadius || f.radius;
+        this._punchLight(lctx, f.x, f.y, r, Math.min(1, f.alpha * fade));
+      }
+
+      lctx.restore();
+
+      // 4. Apply darkness mask onto main game canvas
+      ctx.save();
+      ctx.drawImage(this.lightCanvas, 0, 0);
+
+      // 5. Additive colored light bloom overlays (headlight tint & active flash rings)
+      ctx.globalCompositeOperation = "lighter";
+
+      if (!isMenu && player && player.alive) {
+        this._drawHeadlightTint(ctx, player);
+      }
+
+      for (const f of this.flashes) {
+        const fade = f.life / f.maxLife;
+        const r = f.currentRadius || f.radius;
+        ctx.save();
+        ctx.globalAlpha = fade * (f.kind === "pulse" ? 0.34 : 0.45);
+        ctx.strokeStyle = f.color;
+        ctx.lineWidth = f.kind === "pulse" ? 3 : 2;
+        ctx.shadowColor = f.color;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(f.x, f.y, r * 0.72, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      ctx.restore();
+    }
+
+    _punchLight(lctx, x, y, radius, strength) {
+      const grad = lctx.createRadialGradient(x, y, 2, x, y, radius);
+      grad.addColorStop(0, `rgba(0, 0, 0, ${strength.toFixed(3)})`);
+      grad.addColorStop(0.55, `rgba(0, 0, 0, ${(strength * 0.45).toFixed(3)})`);
+      grad.addColorStop(1, "rgba(0, 0, 0, 0)");
+      lctx.fillStyle = grad;
+      lctx.beginPath();
+      lctx.arc(x, y, radius, 0, Math.PI * 2);
+      lctx.fill();
+    }
+
+    _punchHeadlightCone(lctx, player) {
+      const topY = player.y - this.headlightLength;
+      const coneGrad = lctx.createLinearGradient(0, player.y, 0, topY);
+      coneGrad.addColorStop(0, "rgba(0, 0, 0, 0.94)");
+      coneGrad.addColorStop(0.65, "rgba(0, 0, 0, 0.62)");
+      coneGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+
+      lctx.fillStyle = coneGrad;
+      lctx.beginPath();
+      lctx.moveTo(player.x - 22, player.y - 10);
+      lctx.lineTo(player.x - this.headlightSpread, topY);
+      lctx.lineTo(player.x + this.headlightSpread, topY);
+      lctx.lineTo(player.x + 22, player.y - 10);
+      lctx.closePath();
+      lctx.fill();
+    }
+
+    _drawHeadlightTint(ctx, player) {
+      const topY = player.y - this.headlightLength * 0.9;
+      const tintGrad = ctx.createLinearGradient(0, player.y, 0, topY);
+      const cyan = `rgba(0, 240, 255, ${(0.075 + this.boostBlend * 0.04).toFixed(3)})`;
+      const mid =
+        this.boostBlend > 0.25
+          ? `rgba(255, 42, 133, ${(0.04 * this.boostBlend).toFixed(3)})`
+          : "rgba(0, 240, 255, 0.025)";
+
+      tintGrad.addColorStop(0, cyan);
+      tintGrad.addColorStop(0.55, mid);
+      tintGrad.addColorStop(1, "rgba(0, 240, 255, 0)");
+
+      ctx.fillStyle = tintGrad;
+      ctx.beginPath();
+      ctx.moveTo(player.x - 18, player.y - 14);
+      ctx.lineTo(player.x - this.headlightSpread * 0.86, topY);
+      ctx.lineTo(player.x + this.headlightSpread * 0.86, topY);
+      ctx.lineTo(player.x + 18, player.y - 14);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+
+  TG.LightingSystem = LightingSystem;
+})(window.TunnelGame);

@@ -176,22 +176,57 @@
       return results;
     }
 
-    render(ctx) {
+    render(ctx, lighting = null, player = null) {
       for (const e of this.entities) {
-        if (e.kind === "boostPad") this._drawBoostPad(ctx, e);
-        else if (e.kind === "barrier") this._drawBarrier(ctx, e);
-        else if (e.kind === "drone") this._drawDrone(ctx, e);
-        else if (e.kind === "orb" || e.kind === "shield") this._drawPickup(ctx, e);
+        const visibility = lighting ? lighting.getEntityVisibility(e, player) : 1;
+        if (e.kind === "boostPad") this._drawBoostPad(ctx, e, visibility);
+        else if (e.kind === "barrier") this._drawBarrier(ctx, e, visibility);
+        else if (e.kind === "drone") this._drawDrone(ctx, e, visibility);
+        else if (e.kind === "orb" || e.kind === "shield") this._drawPickup(ctx, e, visibility);
       }
     }
 
-    _drawBarrier(ctx, e) {
+    renderEmissiveHints(ctx, lighting = null, player = null) {
+      // Keeps important gameplay objects identifiable even inside dark visibility zones
+      ctx.save();
+      for (const e of this.entities) {
+        const visibility = lighting ? lighting.getEntityVisibility(e, player) : 1;
+        ctx.globalAlpha = 0.42 + visibility * 0.48;
+
+        if (e.kind === "barrier") {
+          ctx.fillStyle = "#ff7894";
+          ctx.fillRect(e.x - e.width * 0.28, e.y - 1.5, e.width * 0.56, 3);
+        } else if (e.kind === "drone") {
+          ctx.fillStyle = COLORS.amber;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 3.6, 0, Math.PI * 2);
+          ctx.fill();
+        } else if (e.kind === "boostPad") {
+          ctx.strokeStyle = COLORS.wallCyan;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.moveTo(e.x - 10, e.y + 4);
+          ctx.lineTo(e.x, e.y - 5);
+          ctx.lineTo(e.x + 10, e.y + 4);
+          ctx.stroke();
+        } else if (e.kind === "orb" || e.kind === "shield") {
+          ctx.fillStyle = e.kind === "shield" ? COLORS.wallMagenta : "#ffffff";
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 3.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
+
+    _drawBarrier(ctx, e, visibility = 1) {
       ctx.save();
       const x = e.x - e.width * 0.5;
       const y = e.y - e.height * 0.5;
 
+      ctx.globalAlpha = visibility;
       ctx.shadowColor = COLORS.danger;
-      ctx.shadowBlur = 14;
+      ctx.shadowBlur = 14 * visibility;
       ctx.fillStyle = "rgba(255, 59, 92, 0.24)";
       ctx.strokeStyle = COLORS.danger;
       ctx.lineWidth = 2.2;
@@ -208,13 +243,14 @@
       ctx.restore();
     }
 
-    _drawDrone(ctx, e) {
+    _drawDrone(ctx, e, visibility = 1) {
       ctx.save();
+      ctx.globalAlpha = visibility;
       ctx.translate(e.x, e.y);
       ctx.rotate(e.age * 3.2);
 
       ctx.shadowColor = COLORS.amber;
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = 16 * visibility;
       ctx.fillStyle = "rgba(255, 184, 0, 0.22)";
       ctx.strokeStyle = COLORS.amber;
       ctx.lineWidth = 2.4;
@@ -236,13 +272,13 @@
       ctx.restore();
     }
 
-    _drawBoostPad(ctx, e) {
+    _drawBoostPad(ctx, e, visibility = 1) {
       ctx.save();
       ctx.translate(e.x, e.y);
-      ctx.globalAlpha = e.triggered ? 0.35 : 0.85;
+      ctx.globalAlpha = (e.triggered ? 0.35 : 0.85) * visibility;
       ctx.strokeStyle = COLORS.wallCyan;
       ctx.shadowColor = COLORS.wallCyan;
-      ctx.shadowBlur = 10;
+      ctx.shadowBlur = 10 * visibility;
       ctx.lineWidth = 3;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
@@ -258,14 +294,15 @@
       ctx.restore();
     }
 
-    _drawPickup(ctx, e) {
+    _drawPickup(ctx, e, visibility = 1) {
       ctx.save();
       const isShield = e.kind === "shield";
       const color = isShield ? COLORS.wallMagenta : COLORS.wallCyan;
       const r = e.radius + (e.pulse || 0) * 0.4;
 
+      ctx.globalAlpha = visibility;
       ctx.shadowColor = color;
-      ctx.shadowBlur = 16;
+      ctx.shadowBlur = 16 * visibility;
       ctx.fillStyle = isShield ? "rgba(255, 42, 133, 0.24)" : "rgba(0, 240, 255, 0.24)";
       ctx.strokeStyle = color;
       ctx.lineWidth = 2.2;

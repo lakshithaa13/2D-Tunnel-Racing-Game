@@ -129,4 +129,20 @@ window.TunnelGame.CONFIG = {
     laneCount: 3,
     wallPadding: 3,
   },
+
+  LIGHTING: {
+    horizonDarkness: 0.76,
+    midDarkness: 0.44,
+    nearDarkness: 0.22,
+    maxShadowDarkness: 0.80,
+    headlightRange: 380,
+    headlightBoostBonus: 110,
+    headlightSpread: 155,
+    playerHaloRadius: 115,
+    minObstacleVisibility: 0.36,
+    fullVisibilityYRatio: 0.48,
+    flashDurationOrb: 1.6,
+    flashDurationBoost: 1.9,
+    flashDurationImpact: 0.4,
+  },
 };
