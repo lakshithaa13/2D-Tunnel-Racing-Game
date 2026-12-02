@@ -19,6 +19,7 @@ A modular, pure 2D HTML5 Canvas tunnel racing game featuring a dark futuristic i
     ├── input.js           # Keyboard and touch/pointer input manager
     ├── particles.js       # Speed streaks, thruster exhaust, and impact particle bursts
     ├── tunnel.js          # Procedural 2D scrolling tunnel generator & renderer
+    ├── collision.js       # 2D SAT polygon/circle sprite hitbox intersection helpers
     ├── obstacles.js       # Barriers, electric gates, tunnel blocks, moving hazards & patterns
     ├── playerSprite.js    # 2D futuristic craft sprite geometry, glow effects, and animation
     ├── player.js          # Interceptor positioning, physics, boost gauge, and shields

@@ -5,6 +5,15 @@
 (function (TG) {
   const { COLORS, PLAYER, TUNNEL } = TG.CONFIG;
 
+  // Convex hull matching the 42x48 delta interceptor sprite silhouette
+  const LOCAL_HITBOX_POLY = [
+    { x: 0, y: -22 },
+    { x: 18, y: 12 },
+    { x: 8, y: 16 },
+    { x: -8, y: 16 },
+    { x: -18, y: 12 },
+  ];
+
   class Player {
     constructor(canvasWidth, canvasHeight) {
       this.canvasWidth = canvasWidth;
@@ -33,6 +42,7 @@
       this.maxShields = difficulty.maxShields;
       this.shields = difficulty.maxShields;
       this.invulnTimer = 0;
+      this.damageFlashTimer = 0;
       this.padBoostTimer = 0;
       this.alive = true;
     }
@@ -56,6 +66,28 @@
       };
     }
 
+    getHitboxPolygon() {
+      const bankCompressX = 1 - Math.abs(this.bankAngle) * 0.22;
+      return TG.Collision.transformPolygon(
+        LOCAL_HITBOX_POLY,
+        this.x,
+        this.y,
+        this.bankAngle,
+        bankCompressX,
+        1
+      );
+    }
+
+    isInvulnerable() {
+      return this.invulnTimer > 0 || !this.alive;
+    }
+
+    applyImpactKnockback(direction) {
+      if (!direction) return;
+      this._laneSnapActive = false;
+      this.vx = direction * 250;
+    }
+
     update(dt, input, tunnel, particles, forwardSpeed) {
       if (!this.alive) return { hitWall: false, boosting: false };
 
@@ -74,6 +106,9 @@
     _updateTimers(dt) {
       if (this.invulnTimer > 0) {
         this.invulnTimer = Math.max(0, this.invulnTimer - dt);
+      }
+      if (this.damageFlashTimer > 0) {
+        this.damageFlashTimer = Math.max(0, this.damageFlashTimer - dt);
       }
       if (this.padBoostTimer > 0) {
         this.padBoostTimer = Math.max(0, this.padBoostTimer - dt);
@@ -192,6 +227,7 @@
       if (this.invulnTimer > 0 || !this.alive) return false;
       this.shields -= 1;
       this.invulnTimer = PLAYER.invulnDuration;
+      this.damageFlashTimer = 0.25;
       if (this.shields <= 0) {
         this.shields = 0;
         this.alive = false;
@@ -218,6 +254,7 @@
         boosting,
         braking: this.braking,
         invulnTimer: this.invulnTimer,
+        damageFlashTimer: this.damageFlashTimer,
         shields: this.shields,
         radius: this.radius,
       });

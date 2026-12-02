@@ -135,6 +135,14 @@
       });
     }
 
+    flashDamage() {
+      const meter = this.els.shieldPips?.closest(".hud-meter");
+      if (!meter) return;
+      meter.classList.remove("hud-damage-flash");
+      void meter.offsetWidth;
+      meter.classList.add("hud-damage-flash");
+    }
+
     showGameOver({ score, distance, topSpeedKmh, isNewRecord }) {
       this.els.finalScore.textContent = String(Math.floor(score));
       this.els.finalDistance.textContent = `${Math.floor(distance)} m`;

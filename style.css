@@ -639,6 +639,21 @@ kbd {
   50% { opacity: 0.45; transform: scale(0.8); }
 }
 
+.hud-damage-flash {
+  animation: hudDamageFlash 0.35s ease;
+}
+
+@keyframes hudDamageFlash {
+  0% {
+    border-color: var(--danger);
+    box-shadow: 0 0 18px rgba(255, 59, 92, 0.75);
+  }
+  100% {
+    border-color: rgba(0, 240, 255, 0.22);
+    box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  }
+}
+
 @media (max-width: 700px) {
   .app-shell {
     padding: 8px;

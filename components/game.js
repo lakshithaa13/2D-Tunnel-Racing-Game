@@ -45,6 +45,8 @@
       this.topSpeedKmh = 0;
       this.shakeTimer = 0;
       this.shakeIntensity = 0;
+      this.impactVignetteTimer = 0;
+      this.shockwaves = [];
       this.boosting = false;
 
       this._lastTime = 0;
@@ -148,6 +150,9 @@
 
     showMenu() {
       this.audio.playClick();
+      this.shakeTimer = 0;
+      this.impactVignetteTimer = 0;
+      this.shockwaves.length = 0;
       this.particles.clear();
       this.tunnel.reset(this.difficulty);
       this.obstacles.reset(this.difficulty);
@@ -167,6 +172,8 @@
       this.currentSpeed = this.difficulty.baseSpeed;
       this.topSpeedKmh = 0;
       this.shakeTimer = 0;
+      this.impactVignetteTimer = 0;
+      this.shockwaves.length = 0;
 
       this.particles.clear();
       this.tunnel.reset(this.difficulty);
@@ -262,6 +269,16 @@
       if (this.shakeTimer > 0) {
         this.shakeTimer = Math.max(0, this.shakeTimer - dt);
       }
+      if (this.impactVignetteTimer > 0) {
+        this.impactVignetteTimer = Math.max(0, this.impactVignetteTimer - dt);
+      }
+      for (let i = this.shockwaves.length - 1; i >= 0; i--) {
+        const sw = this.shockwaves[i];
+        sw.life -= dt;
+        if (sw.life <= 0) {
+          this.shockwaves.splice(i, 1);
+        }
+      }
 
       // Compute progressive forward velocity
       const baseCruise = Math.min(
@@ -341,7 +358,14 @@
         this.particles.emitBurst(col.impactX, col.impactY, COLORS.wallMagenta, 18, 80, 240, 3.2);
       }
       if (col.hitHazard) {
-        this._handleDamage(col.impactX, col.impactY, COLORS.danger);
+        const hazardColors = {
+          barrier: COLORS.danger,
+          electricGate: "#e879f9",
+          tunnelBlock: "#ff6b35",
+          movingHazard: COLORS.amber,
+        };
+        const sparkColor = hazardColors[col.hazardKind] || COLORS.danger;
+        this._handleDamage(col.impactX, col.impactY, sparkColor);
       }
 
       if (this.state !== STATES.PLAYING) return;
@@ -376,10 +400,29 @@
       const damaged = this.player.takeDamage();
       if (!damaged) return;
 
+      // Physical collision response: knockback & brief momentum dip
+      const pushDir = this.player.x >= x ? 1 : -1;
+      this.player.applyImpactKnockback(pushDir);
+      this.currentSpeed = Math.max(
+        this.difficulty.baseSpeed * 0.72,
+        this.currentSpeed * 0.78
+      );
+
+      // Visual feedback: screen shake, vignette flash, expanding shockwave, HUD pulse, sparks
       this.shakeTimer = 0.25;
-      this.shakeIntensity = 8;
+      this.shakeIntensity = 9;
+      this.impactVignetteTimer = 0.28;
+      this.shockwaves.push({
+        x,
+        y,
+        color: sparkColor,
+        life: 0.34,
+        maxLife: 0.34,
+        maxRadius: 92,
+      });
+      this.hud.flashDamage();
       this.lighting.triggerIllumination("impact", x, y);
-      this.particles.emitBurst(x, y, sparkColor, 24, 90, 300, 3.4);
+      this.particles.emitBurst(x, y, sparkColor, 26, 95, 320, 3.5);
 
       if (!this.player.alive) {
         this.audio.playGameOver();
@@ -459,6 +502,38 @@
 
       if (this.state !== STATES.MENU) {
         this.obstacles.renderEmissiveHints(ctx, this.lighting, this.player);
+      }
+
+      // Impact shockwaves & red screen vignette feedback
+      for (const sw of this.shockwaves) {
+        const progress = 1 - sw.life / sw.maxLife;
+        const radius = 12 + sw.maxRadius * progress;
+        ctx.save();
+        ctx.globalAlpha = (1 - progress) * 0.85;
+        ctx.strokeStyle = sw.color;
+        ctx.lineWidth = 3.2 * (1 - progress * 0.6);
+        ctx.shadowColor = sw.color;
+        ctx.shadowBlur = 14;
+        ctx.beginPath();
+        ctx.arc(sw.x, sw.y, radius, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if (this.impactVignetteTimer > 0) {
+        const alpha = (this.impactVignetteTimer / 0.28) * 0.26;
+        const vig = ctx.createRadialGradient(
+          this.logicalWidth * 0.5,
+          this.logicalHeight * 0.5,
+          this.logicalHeight * 0.25,
+          this.logicalWidth * 0.5,
+          this.logicalHeight * 0.5,
+          this.logicalWidth * 0.65
+        );
+        vig.addColorStop(0, "rgba(255, 59, 92, 0)");
+        vig.addColorStop(1, `rgba(255, 59, 92, ${alpha.toFixed(3)})`);
+        ctx.fillStyle = vig;
+        ctx.fillRect(0, 0, this.logicalWidth, this.logicalHeight);
       }
 
       ctx.restore();

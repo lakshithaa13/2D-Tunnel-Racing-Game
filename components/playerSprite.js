@@ -22,12 +22,17 @@
         boosting,
         braking,
         invulnTimer,
+        damageFlashTimer = 0,
         shields,
         radius,
       } = state;
 
-      // Invulnerability blink feedback
-      if (invulnTimer > 0 && Math.floor(invulnTimer * 18) % 2 === 0) {
+      // Invulnerability blink feedback (skip blinking during initial red impact flash)
+      if (
+        damageFlashTimer <= 0 &&
+        invulnTimer > 0 &&
+        Math.floor(invulnTimer * 18) % 2 === 0
+      ) {
         return;
       }
 
@@ -62,6 +67,17 @@
       // Shield / invulnerability aura
       if (invulnTimer > 0 || shields > 0) {
         this._drawShieldAura(ctx, radius, animTime, invulnTimer > 0, boosting);
+      }
+
+      // Brief high-contrast crimson impact flare on collision
+      if (damageFlashTimer > 0) {
+        ctx.save();
+        ctx.globalAlpha = Math.min(0.75, damageFlashTimer * 3);
+        ctx.fillStyle = "#ff3b5c";
+        ctx.beginPath();
+        ctx.arc(0, 0, radius + 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
       }
 
       ctx.restore();

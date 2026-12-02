@@ -292,9 +292,41 @@
       this.entities.push(entity);
     }
 
+    _getEntityHitShape(e) {
+      if (e.kind === "barrier") {
+        return {
+          type: "poly",
+          poly: TG.Collision.rectToPolygon(e.x, e.y, e.width - 2, e.height - 2),
+        };
+      }
+      if (e.kind === "electricGate") {
+        return {
+          type: "poly",
+          poly: TG.Collision.rectToPolygon(e.x, e.y, e.width - 4, e.height - 4),
+        };
+      }
+      if (e.kind === "tunnelBlock") {
+        return {
+          type: "poly",
+          poly: TG.Collision.octagonToPolygon(e.x, e.y, e.width - 2, e.height - 2, 7),
+        };
+      }
+      if (e.kind === "movingHazard") {
+        return { type: "circle", radius: e.radius - 2 };
+      }
+      if (e.kind === "boostPad") {
+        return {
+          type: "poly",
+          poly: TG.Collision.rectToPolygon(e.x, e.y, e.width, e.height),
+        };
+      }
+      return { type: "circle", radius: e.radius + 4 };
+    }
+
     checkCollisions(player) {
       const results = {
         hitHazard: false,
+        hazardKind: null,
         collectedOrb: false,
         collectedShield: false,
         hitBoostPad: false,
@@ -302,57 +334,49 @@
         impactY: player.y,
       };
 
+      const playerPoly = player.getHitboxPolygon();
+      const playerInvuln = player.isInvulnerable();
+
       for (let i = this.entities.length - 1; i >= 0; i--) {
         const e = this.entities[i];
+        if (e.hitRegistered) continue;
 
-        if (
+        const isHazard =
           e.kind === "barrier" ||
           e.kind === "electricGate" ||
-          e.kind === "tunnelBlock"
-        ) {
-          const halfW = e.width * 0.5;
-          const halfH = e.height * 0.5;
-          const closestX = Math.max(e.x - halfW, Math.min(player.x, e.x + halfW));
-          const closestY = Math.max(e.y - halfH, Math.min(player.y, e.y + halfH));
-          const dx = player.x - closestX;
-          const dy = player.y - closestY;
+          e.kind === "tunnelBlock" ||
+          e.kind === "movingHazard";
 
-          if (dx * dx + dy * dy < player.radius * player.radius) {
-            results.hitHazard = true;
-            results.impactX = closestX;
-            results.impactY = closestY;
-            this.entities.splice(i, 1);
-          }
-        } else if (e.kind === "movingHazard") {
-          const dx = player.x - e.x;
-          const dy = player.y - e.y;
-          const minDist = player.radius + e.radius - 2;
-          if (dx * dx + dy * dy < minDist * minDist) {
-            results.hitHazard = true;
-            results.impactX = e.x;
-            results.impactY = e.y;
-            this.entities.splice(i, 1);
-          }
+        // Prevent repeated hazard hits during a single impact or invulnerability window
+        if (isHazard && (playerInvuln || results.hitHazard)) {
+          continue;
+        }
+
+        const shape = this._getEntityHitShape(e);
+        const hit =
+          shape.type === "poly"
+            ? TG.Collision.polyIntersectsPoly(playerPoly, shape.poly)
+            : TG.Collision.polyIntersectsCircle(playerPoly, e.x, e.y, shape.radius);
+
+        if (!hit) continue;
+
+        e.hitRegistered = true;
+
+        if (isHazard) {
+          results.hitHazard = true;
+          results.hazardKind = e.kind;
+          results.impactX = hit.x;
+          results.impactY = hit.y;
+          this.entities.splice(i, 1);
         } else if (e.kind === "boostPad") {
-          if (
-            !e.triggered &&
-            Math.abs(player.x - e.x) < e.width * 0.5 + player.radius * 0.5 &&
-            Math.abs(player.y - e.y) < e.height * 0.5 + player.radius * 0.5
-          ) {
-            e.triggered = true;
-            results.hitBoostPad = true;
-          }
+          e.triggered = true;
+          results.hitBoostPad = true;
         } else if (e.kind === "orb" || e.kind === "shield") {
-          const dx = player.x - e.x;
-          const dy = player.y - e.y;
-          const minDist = player.radius + e.radius + 4;
-          if (dx * dx + dy * dy < minDist * minDist) {
-            if (e.kind === "shield") results.collectedShield = true;
-            else results.collectedOrb = true;
-            results.impactX = e.x;
-            results.impactY = e.y;
-            this.entities.splice(i, 1);
-          }
+          if (e.kind === "shield") results.collectedShield = true;
+          else results.collectedOrb = true;
+          results.impactX = e.x;
+          results.impactY = e.y;
+          this.entities.splice(i, 1);
         }
       }
 
