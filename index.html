@@ -85,6 +85,12 @@
         </div>
       </header>
 
+      <!-- Non-blocking Level Objective & Onboarding Guidance Strip -->
+      <div id="hudObjectiveBar" class="objective-bar hidden" aria-live="polite">
+        <span id="objectiveProgress" class="objective-pill">GOAL: 0 / 500 m • ⚡ 0 / 5</span>
+        <span id="objectiveTip" class="objective-tip">STEER [A/D] OR [←/→] — COLLECT ENERGY ORBS TO ILLUMINATE THE TUNNEL</span>
+      </div>
+
       <!-- Title Screen Overlay -->
       <section id="titleScreen" class="overlay-screen active" aria-labelledby="gameTitle">
         <div class="panel title-panel">
@@ -107,13 +113,13 @@
 
           <!-- Difficulty Selector -->
           <div class="difficulty-group" role="group" aria-label="Select Difficulty">
-            <button class="diff-btn" type="button" data-difficulty="cruise">
-              <span class="diff-name">CRUISE</span>
-              <span class="diff-desc">Steady pace</span>
+            <button class="diff-btn active" type="button" data-difficulty="level1">
+              <span class="diff-name">LEVEL 1</span>
+              <span class="diff-desc">Beginner intro</span>
             </button>
-            <button class="diff-btn active" type="button" data-difficulty="overdrive">
+            <button class="diff-btn" type="button" data-difficulty="overdrive">
               <span class="diff-name">OVERDRIVE</span>
-              <span class="diff-desc">Balanced rush</span>
+              <span class="diff-desc">Multi-level rush</span>
             </button>
             <button class="diff-btn" type="button" data-difficulty="hyper">
               <span class="diff-name">HYPER</span>
@@ -192,6 +198,7 @@
           <span class="sys-tag victory-tag">CORRIDOR EXIT REACHED</span>
           <h2 id="victoryTitle" class="panel-heading victory-text">SECTOR CLEARED</h2>
           <div id="victoryRecordBadge" class="record-badge hidden">NEW HIGH SCORE</div>
+          <p id="victoryObjectives" class="panel-copy victory-objectives"></p>
 
           <div class="stats-grid">
             <div class="stat-box">
@@ -213,7 +220,8 @@
           </div>
 
           <div class="stack-actions">
-            <button id="victoryPlayAgainButton" class="primary-btn" type="button">RACE AGAIN</button>
+            <button id="victoryNextButton" class="primary-btn hidden" type="button">NEXT: OVERDRIVE</button>
+            <button id="victoryPlayAgainButton" class="secondary-btn" type="button">RACE AGAIN</button>
             <button id="victoryMenuButton" class="ghost-btn" type="button">MAIN MENU</button>
           </div>
         </div>

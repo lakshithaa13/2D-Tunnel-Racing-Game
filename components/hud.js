@@ -42,6 +42,13 @@
         victoryTopSpeed: document.getElementById("victoryTopSpeed"),
         victoryBestScore: document.getElementById("victoryBestScore"),
         victoryRecordBadge: document.getElementById("victoryRecordBadge"),
+        victoryTitle: document.getElementById("victoryTitle"),
+        victoryObjectives: document.getElementById("victoryObjectives"),
+        victoryNextBtn: document.getElementById("victoryNextButton"),
+
+        objectiveBar: document.getElementById("hudObjectiveBar"),
+        objectiveProgress: document.getElementById("objectiveProgress"),
+        objectiveTip: document.getElementById("objectiveTip"),
 
         touchControls: document.getElementById("touchControls"),
         diffButtons: Array.from(document.querySelectorAll(".diff-btn")),
@@ -103,6 +110,9 @@
       const isVictory = state === STATES.VICTORY;
 
       this.els.hud.classList.toggle("hidden", isMenu);
+      if (this.els.objectiveBar) {
+        this.els.objectiveBar.classList.toggle("hidden", !isPlaying);
+      }
       this.els.titleScreen.hidden = !isMenu;
       this.els.pauseScreen.hidden = !isPaused;
       this.els.gameOverScreen.hidden = !isGameOver;
@@ -193,8 +203,45 @@
       this.setState(STATES.GAME_OVER);
     }
 
-    showVictory({ score, elapsed, topSpeedKmh, isNewRecord }) {
+    updateObjective({
+      distance,
+      targetDistance,
+      energyCollected,
+      objectiveEnergy,
+      tipText,
+    }) {
+      if (!this.els.objectiveBar) return;
+      const energyDone = energyCollected >= objectiveEnergy;
+      const energyCheck = energyDone ? "✓" : "";
+      this.els.objectiveProgress.textContent = `GOAL: ${Math.floor(distance)}/${targetDistance} m • ⚡ ${energyCollected}/${objectiveEnergy} ${energyCheck}`;
+      if (tipText) {
+        this.els.objectiveTip.textContent = tipText;
+        this.els.objectiveTip.style.display = "inline";
+      } else {
+        this.els.objectiveTip.style.display = "none";
+      }
+    }
+
+    showVictory({
+      score,
+      elapsed,
+      topSpeedKmh,
+      isNewRecord,
+      isIntroLevel,
+      objectiveSummary,
+    }) {
       if (!this.els.victoryScreen) return;
+      if (this.els.victoryTitle) {
+        this.els.victoryTitle.textContent = isIntroLevel
+          ? "LEVEL 1 CLEARED"
+          : "SECTOR CLEARED";
+      }
+      if (this.els.victoryObjectives) {
+        this.els.victoryObjectives.textContent = objectiveSummary || "";
+      }
+      if (this.els.victoryNextBtn) {
+        this.els.victoryNextBtn.classList.toggle("hidden", !isIntroLevel);
+      }
       this.els.victoryScore.textContent = String(Math.floor(score));
       this.els.victoryTime.textContent = `${elapsed.toFixed(1)} s`;
       this.els.victoryTopSpeed.textContent = `${Math.round(topSpeedKmh)} km/h`;

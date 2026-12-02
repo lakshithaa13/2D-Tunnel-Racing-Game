@@ -79,13 +79,19 @@
         Math.min(this.difficulty.startHalfWidth + 14, rawHalfWidth + pulse)
       );
 
-      // Multi-harmonic wave + smooth drift for organic winding curves
-      const waveA = Math.sin(t * 0.72) * 115;
-      const waveB = Math.sin(t * 1.48 + 1.1) * 52;
-      const waveC = Math.cos(t * 0.35) * 45;
+      // Gentle introductory curves for Level 1, ramping smoothly on higher modes
+      const baseCurveScale = this.difficulty.curveScale ?? 1;
+      const introEase = this.difficulty.isIntroLevel
+        ? baseCurveScale
+        : Math.min(1, 0.55 + distanceMeters / 350) * baseCurveScale;
+
+      const waveA = Math.sin(t * 0.72) * 115 * introEase;
+      const waveB = Math.sin(t * 1.48 + 1.1) * 52 * introEase;
+      const waveC = Math.cos(t * 0.35) * 45 * introEase;
 
       const maxOffset = this.width * 0.5 - halfWidth - TUNNEL.edgeMargin;
-      const rawCenter = this.width * 0.5 + waveA + waveB + waveC + this.currentDrift;
+      const rawCenter =
+        this.width * 0.5 + waveA + waveB + waveC + this.currentDrift * introEase;
       const centerX = Math.max(
         this.width * 0.5 - maxOffset,
         Math.min(this.width * 0.5 + maxOffset, rawCenter)

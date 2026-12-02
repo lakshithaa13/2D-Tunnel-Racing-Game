@@ -118,6 +118,58 @@ body {
   display: none;
 }
 
+/* Non-blocking Level Objective & Onboarding Strip */
+.objective-bar {
+  position: absolute;
+  top: 66px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 4;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: rgba(4, 9, 20, 0.84);
+  border: 1px solid rgba(0, 240, 255, 0.28);
+  backdrop-filter: blur(8px);
+  pointer-events: none;
+}
+
+.objective-bar.hidden {
+  display: none;
+}
+
+.objective-pill {
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  color: var(--amber);
+}
+
+.objective-tip {
+  font-family: var(--font-mono);
+  font-size: 0.67rem;
+  letter-spacing: 0.05em;
+  color: var(--cyan);
+}
+
+.victory-objectives {
+  margin: 6px 0 4px;
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  color: var(--cyan);
+}
+
+.primary-btn.hidden,
+.secondary-btn.hidden {
+  display: none;
+}
+
 .hud-cluster {
   display: flex;
   align-items: stretch;
@@ -750,6 +802,12 @@ kbd {
 
   .hud-meter {
     flex: 1;
+  }
+
+  .objective-bar {
+    top: auto;
+    bottom: 72px;
+    border-radius: 12px;
   }
 
   .panel {

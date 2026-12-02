@@ -15,6 +15,7 @@
       this.scrollSincePattern = 0;
       this.requiredPatternGap = 240;
       this.lastPatternIndex = -1;
+      this.waveCount = 0;
       this.passedCount = 0;
     }
 
@@ -22,16 +23,18 @@
       this.difficulty = difficulty;
       this.entities.length = 0;
       this.scrollSincePattern = 0;
-      this.requiredPatternGap = 220;
+      this.requiredPatternGap = difficulty.isIntroLevel ? 110 : 220;
       this.lastPatternIndex = -1;
+      this.waveCount = 0;
       this.passedCount = 0;
     }
 
-    update(dt, scrollSpeed, elapsedSeconds) {
+    update(dt, scrollSpeed, elapsedSeconds, remainingMeters = Infinity) {
       const dy = scrollSpeed * dt;
       this.scrollSincePattern += dy;
 
-      if (this.scrollSincePattern >= this.requiredPatternGap) {
+      // Keep the final 55m clear so the sector exit gate has a clean runway
+      if (this.scrollSincePattern >= this.requiredPatternGap && remainingMeters > 55) {
         this.scrollSincePattern = 0;
         const extraDepth = this._spawnNextPattern();
         this.requiredPatternGap = this._computePatternGap(elapsedSeconds) + extraDepth;
@@ -98,14 +101,20 @@
     }
 
     _spawnNextPattern() {
+      const baseY = -44;
+      const currentWave = this.waveCount;
+      this.waveCount += 1;
+
+      if (this.difficulty.isIntroLevel) {
+        return this._spawnIntroPattern(baseY, currentWave);
+      }
+
       const patternCount = 6;
       let idx = Math.floor(Math.random() * patternCount);
       if (idx === this.lastPatternIndex) {
         idx = (idx + 1 + Math.floor(Math.random() * (patternCount - 1))) % patternCount;
       }
       this.lastPatternIndex = idx;
-
-      const baseY = -44;
 
       switch (idx) {
         case 0:
@@ -122,6 +131,41 @@
         default:
           return this._patternChicaneMix(baseY);
       }
+    }
+
+    _spawnIntroPattern(y, wave) {
+      // Curated Level 1 onboarding progression:
+      // 0: Safe energy collectible trail -> 1: Single center block -> 2: Wide-gap barrier
+      // -> 3: Boost pad + gentle dodge -> 4+: Easy basic obstacle & energy rotation
+      if (wave === 0) {
+        this._addPickup(y, 1, false);
+        this._addPickup(y - 115, 0, false);
+        this._addPickup(y - 230, 2, false);
+        return 240;
+      }
+      if (wave === 1) {
+        this._addTunnelBlock(y, 1);
+        this._addPickup(y, 0, false);
+        this._addPickup(y, 2, false);
+        return 40;
+      }
+      if (wave === 2) {
+        this._addBarrier(y, -0.55);
+        this._addPickup(y - 15, 2, false);
+        return 30;
+      }
+      if (wave === 3) {
+        this._addBoostPad(y, 1);
+        this._addTunnelBlock(y - 180, 0);
+        this._addPickup(y - 180, 2, false);
+        return 190;
+      }
+
+      const introPool = [0, 1, 3];
+      const pick = introPool[wave % introPool.length];
+      if (pick === 0) return this._patternSingleBlockWithReward(y);
+      if (pick === 1) return this._patternSlalomBarriers(y);
+      return this._patternDoubleBlocksGate(y);
     }
 
     _patternSingleBlockWithReward(y) {
