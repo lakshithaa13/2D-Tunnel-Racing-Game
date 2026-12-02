@@ -68,12 +68,12 @@
         this.difficulty.levelTheme === "level3"
           ? Math.max(265, scrollSpeed * 0.45)
           : this.difficulty.levelTheme === "level4"
-            ? Math.max(250, scrollSpeed * 0.44)
+            ? Math.max(305, scrollSpeed * 0.56)
             : OBSTACLES.minPatternGapPx;
       const minGap = this.difficulty.isIntroLevel
         ? 265
         : this.difficulty.levelTheme === "level5"
-          ? Math.max(275, scrollSpeed * 0.48)
+          ? Math.max(320, scrollSpeed * 0.60)
           : this.difficulty.levelTheme === "level2"
             ? 235
             : reactionFloor;
@@ -393,23 +393,22 @@
 
     _patternForgePincer(y) {
       const openLane = Math.random() < 0.5 ? 0 : 2;
-      const stagger = 215;
+      const stagger = 260;
       this._addTunnelBlock(y, 1);
-      this._addGlowingSpire(y, openLane === 0 ? 2 : 0);
-      this._addPrismOrb(y - 12, openLane);
-      this._addMovingBarrier(y - stagger, 1.55, Math.random() * Math.PI);
-      this._addPickup(y - stagger + 95, 1, false);
-      return stagger + 45;
+      this._addPrismOrb(y - 10, openLane);
+      this._addMovingBarrier(y - stagger, 1.05, 0);
+      this._addPickup(y - stagger + 115, 1, false);
+      return stagger + 60;
     }
 
     _patternThermalSlalom(y) {
       const anchorLeft = Math.random() < 0.5;
-      const stagger = 210;
+      const stagger = 255;
       this._addBarrier(y, anchorLeft ? -0.58 : 0.58);
-      this._addPickup(y - 14, anchorLeft ? 2 : 0, Math.random() < 0.22);
+      this._addPickup(y - 14, anchorLeft ? 2 : 0, Math.random() < 0.25);
       this._addElectricGate(y - stagger, anchorLeft ? 1 : -1);
       this._addBoostPad(y - stagger - 15, anchorLeft ? 0 : 2);
-      return stagger + 45;
+      return stagger + 65;
     }
 
     _patternReactorGauntlet(y) {
@@ -417,41 +416,40 @@
       this._addGlowingSpire(y, 1);
       this._addSuperOrb(y - 10, rewardLeft ? 0 : 2);
       this._addPickup(y - 10, rewardLeft ? 2 : 0, false);
-      this._addMovingHazard(y - 185);
-      this._addPickup(y - 255, 1, Math.random() < 0.2);
-      return 275;
+      this._addMovingHazard(y - 245, 1.05, 0);
+      this._addPickup(y - 345, 1, Math.random() < 0.25);
+      return 365;
     }
 
     _patternTwinSpireWeave(y) {
       const leftSide = Math.random() < 0.5;
-      const stagger = 220;
+      const stagger = 250;
       this._addGlowingSpire(y, leftSide ? 0 : 2);
-      this._addPulseMine(y, leftSide ? 0.65 : -0.65);
       this._addPickup(y - 8, 1, false);
-      this._addMovingBarrier(y - stagger, 1.6, Math.random() * Math.PI);
-      this._addPrismOrb(y - stagger - 95, leftSide ? 2 : 0);
-      return stagger + 115;
+      this._addPulseMine(y - stagger, leftSide ? 0.6 : -0.6);
+      this._addPrismOrb(y - stagger - 12, 1);
+      return stagger + 70;
     }
 
     _patternSolarCrossfire(y) {
       const side = Math.random() < 0.5 ? -1 : 1;
       const openLane = side < 0 ? 2 : 0;
-      const stagger = 220;
+      const stagger = 255;
       this._addBarrier(y, side * 0.58);
       this._addBoostPad(y - 10, openLane);
-      this._addMovingBarrier(y - stagger, 1.45, Math.random() * Math.PI);
-      this._addPickup(y - stagger * 0.5, 1, Math.random() < 0.25);
-      return stagger + 50;
+      this._addMovingBarrier(y - stagger, 1.0, 0);
+      this._addPickup(y - stagger * 0.5, 1, Math.random() < 0.28);
+      return stagger + 65;
     }
 
     _patternMoltenDoubleBlock(y) {
       const firstRight = Math.random() < 0.5;
-      const stagger = 205;
+      const stagger = 245;
       this._addTunnelBlock(y, firstRight ? 2 : 0);
       this._addPickup(y, firstRight ? 0 : 2, false);
       this._addTunnelBlock(y - stagger, firstRight ? 0 : 2);
       this._addPrismOrb(y - stagger, firstRight ? 2 : 0);
-      return stagger + 55;
+      return stagger + 70;
     }
 
     _spawnLevel5Pattern(y, wave) {
@@ -479,10 +477,10 @@
       this._addTunnelBlock(y - 60, leftBlock ? 0 : 2);
       this._addPickup(y, 1, false);
       this._addPickup(y - 60, leftBlock ? 2 : 0, false);
-      this._addPrismOrb(y - 140, 1);
-      this._addTunnelBlock(y - 220, leftBlock ? 2 : 0);
-      this._addPickup(y - 220, leftBlock ? 0 : 2, false);
-      return 240;
+      this._addPrismOrb(y - 165, 1);
+      this._addTunnelBlock(y - 280, leftBlock ? 2 : 0);
+      this._addPickup(y - 280, leftBlock ? 0 : 2, false);
+      return 305;
     }
 
     _patternSanctuaryBoostLane(y) {
@@ -493,39 +491,38 @@
 
       this._addBarrier(y, anchorSide * 0.6, gentleWidth);
       this._addBoostPad(y - 12, openLane);
-      this._addPickup(y - 110, openLane, false);
-      this._addSuperOrb(y - 205, 1);
-      return 225;
+      this._addPickup(y - 125, openLane, false);
+      this._addSuperOrb(y - 240, 1);
+      return 260;
     }
 
     _patternGentleHorizonSlalom(y) {
-      const stagger = 215;
+      const stagger = 260;
       const leftFirst = Math.random() < 0.5;
       this._addGlowingSpire(y, leftFirst ? 0 : 2);
       this._addPickup(y - 10, 1, false);
       this._addGlowingSpire(y - stagger, leftFirst ? 2 : 0);
       this._addBoostPad(y - stagger - 15, leftFirst ? 0 : 2);
-      return stagger + 45;
+      return stagger + 65;
     }
 
     _patternTwinOrbsAndMine(y) {
-      const stagger = 205;
+      const stagger = 255;
       this._addPulseMine(y, 0);
       this._addPickup(y - 8, 0, false);
-      this._addPickup(y - 8, 2, Math.random() < 0.28);
-      this._addMovingBarrier(y - stagger, 1.25, Math.random() * Math.PI);
-      this._addPrismOrb(y - stagger - 95, 1);
-      return stagger + 115;
+      this._addPickup(y - 8, 2, Math.random() < 0.3);
+      this._addMovingBarrier(y - stagger, 0.95, 0);
+      this._addPrismOrb(y - stagger - 115, 1);
+      return stagger + 135;
     }
 
     _patternSanctuaryChorus(y) {
-      this._addTunnelBlock(y, 0);
-      this._addTunnelBlock(y, 2);
-      this._addBoostPad(y - 6, 1);
-      this._addPickup(y - 110, 0, false);
-      this._addPickup(y - 110, 2, false);
-      this._addPrismOrb(y - 200, 1);
-      return 225;
+      this._addMovingHazard(y, 0.95, 0);
+      this._addBoostPad(y - 135, 1);
+      this._addPickup(y - 235, 0, false);
+      this._addPickup(y - 235, 2, false);
+      this._addPrismOrb(y - 235, 1);
+      return 265;
     }
 
     _patternIntroArcOrbs(y) {
@@ -700,15 +697,15 @@
       this.entities.push(entity);
     }
 
-    _addMovingHazard(y) {
+    _addMovingHazard(y, freqOverride = null, phaseOverride = null) {
       const bounds = this.tunnel.getBoundsAtY(y);
       const entity = {
         kind: "movingHazard",
         x: bounds.centerX,
         y,
         radius: 16,
-        freq: 2.1 + Math.random() * 1.3,
-        phase: Math.random() * Math.PI * 2,
+        freq: typeof freqOverride === "number" ? freqOverride : 2.1 + Math.random() * 1.3,
+        phase: typeof phaseOverride === "number" ? phaseOverride : Math.random() * Math.PI * 2,
         age: 0,
       };
       this._updateEntityPosition(entity);
