@@ -151,4 +151,14 @@ window.TunnelGame.CONFIG = {
     minPatternGapPx: 210,
     removalMarginPx: 70,
   },
+
+  PROGRESSION: {
+    levelDistanceStep: 400,
+    levelClearBonus: 250,
+    energyBasePoints: 150,
+    shieldBasePoints: 200,
+    boostPadPoints: 120,
+    comboDuration: 4.0,
+    maxComboMultiplier: 4,
+  },
 };

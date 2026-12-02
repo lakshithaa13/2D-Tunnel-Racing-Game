@@ -21,14 +21,30 @@
       <!-- In-Game HUD -->
       <header id="hud" class="hud hidden" aria-live="polite">
         <div class="hud-cluster">
-          <div class="hud-card">
-            <span class="hud-label">SCORE</span>
+          <div id="hudScoreCard" class="hud-card">
+            <div class="hud-card-row">
+              <span class="hud-label">SCORE</span>
+              <span id="hudCombo" class="combo-pill hidden">x1</span>
+            </div>
             <span id="hudScore" class="hud-value accent-cyan">000000</span>
           </div>
-          <div class="hud-card">
-            <span class="hud-label">SECTOR</span>
-            <span id="hudDistance" class="hud-value">0 / 1800 m</span>
+
+          <div id="hudLevelCard" class="hud-card hud-card-compact">
+            <span class="hud-label">LEVEL</span>
+            <span id="hudLevel" class="hud-value accent-magenta">LVL 01</span>
           </div>
+
+          <div class="hud-card hud-card-wide">
+            <div class="hud-card-row">
+              <span class="hud-label">DISTANCE</span>
+              <span id="hudEnergyCount" class="hud-mini-tag">⚡ 0</span>
+            </div>
+            <span id="hudDistance" class="hud-value">0 / 1800 m</span>
+            <div class="mini-progress-track">
+              <div id="hudProgressBar" class="mini-progress-fill" style="width: 0%"></div>
+            </div>
+          </div>
+
           <div class="hud-card">
             <span class="hud-label">SPEED</span>
             <span id="hudSpeed" class="hud-value accent-amber">0 km/h</span>
@@ -48,10 +64,10 @@
 
           <div class="hud-meter">
             <div class="hud-meter-header">
-              <span class="hud-label">SHIELD</span>
+              <span class="hud-label">HEALTH</span>
               <span id="hudShieldText" class="hud-mini-value">3 / 3</span>
             </div>
-            <div id="hudShieldPips" class="shield-pips" aria-label="Shield charges">
+            <div id="hudShieldPips" class="shield-pips" aria-label="Health integrity">
               <span class="pip active"></span>
               <span class="pip active"></span>
               <span class="pip active"></span>

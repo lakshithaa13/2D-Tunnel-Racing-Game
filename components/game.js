@@ -10,6 +10,7 @@
     COLORS,
     DIFFICULTIES,
     PLAYER,
+    PROGRESSION,
     STATES,
     TIMING,
   } = TG.CONFIG;
@@ -38,6 +39,11 @@
       this.difficulty = DIFFICULTIES[this.difficultyKey];
 
       this.score = 0;
+      this.level = 1;
+      this.energyCollected = 0;
+      this.comboCount = 0;
+      this.comboTimer = 0;
+      this.comboMultiplier = 1;
       this.distance = 0;
       this.elapsed = 0;
       this.animationTime = 0;
@@ -47,6 +53,7 @@
       this.shakeIntensity = 0;
       this.impactVignetteTimer = 0;
       this.shockwaves = [];
+      this.floatingPopups = [];
       this.boosting = false;
 
       this._lastTime = 0;
@@ -153,6 +160,7 @@
       this.shakeTimer = 0;
       this.impactVignetteTimer = 0;
       this.shockwaves.length = 0;
+      this.floatingPopups.length = 0;
       this.particles.clear();
       this.tunnel.reset(this.difficulty);
       this.obstacles.reset(this.difficulty);
@@ -167,6 +175,11 @@
     startGame() {
       this.audio.playStart();
       this.score = 0;
+      this.level = 1;
+      this.energyCollected = 0;
+      this.comboCount = 0;
+      this.comboTimer = 0;
+      this.comboMultiplier = 1;
       this.distance = 0;
       this.elapsed = 0;
       this.currentSpeed = this.difficulty.baseSpeed;
@@ -174,6 +187,7 @@
       this.shakeTimer = 0;
       this.impactVignetteTimer = 0;
       this.shockwaves.length = 0;
+      this.floatingPopups.length = 0;
 
       this.particles.clear();
       this.tunnel.reset(this.difficulty);
@@ -279,6 +293,21 @@
           this.shockwaves.splice(i, 1);
         }
       }
+      for (let i = this.floatingPopups.length - 1; i >= 0; i--) {
+        const pop = this.floatingPopups[i];
+        pop.y -= 42 * dt;
+        pop.life -= dt;
+        if (pop.life <= 0) {
+          this.floatingPopups.splice(i, 1);
+        }
+      }
+      if (this.comboTimer > 0) {
+        this.comboTimer = Math.max(0, this.comboTimer - dt);
+        if (this.comboTimer === 0) {
+          this.comboCount = 0;
+          this.comboMultiplier = 1;
+        }
+      }
 
       // Compute progressive forward velocity
       const baseCruise = Math.min(
@@ -336,28 +365,60 @@
 
       const col = this.obstacles.checkCollisions(this.player);
       if (col.hitBoostPad) {
+        const boostPoints = Math.round(PROGRESSION.boostPadPoints * this.difficulty.scoreMultiplier);
         this.player.padBoostTimer = 0.9;
         this.player.boost = Math.min(100, this.player.boost + 24);
-        this.score += 120 * this.difficulty.scoreMultiplier;
+        this.score += boostPoints;
         this.audio.playBoostPad();
+        this.hud.flashReward("score");
+        this._spawnPopup(this.player.x, this.player.y - 26, `+${boostPoints} BOOST`, COLORS.wallCyan);
         this.lighting.triggerIllumination("boostPad", this.player.x, this.player.y);
         this.particles.emitBurst(this.player.x, this.player.y, COLORS.wallCyan, 16, 80, 260, 3);
       }
       if (col.collectedOrb) {
+        this.energyCollected += 1;
+        this.comboCount += 1;
+        this.comboTimer = PROGRESSION.comboDuration;
+        this.comboMultiplier = Math.min(
+          PROGRESSION.maxComboMultiplier,
+          1 + Math.floor((this.comboCount - 1) / 2)
+        );
+        const orbPoints = Math.round(
+          PROGRESSION.energyBasePoints * this.difficulty.scoreMultiplier * this.comboMultiplier
+        );
         this.player.boost = Math.min(100, this.player.boost + 28);
-        this.score += 150 * this.difficulty.scoreMultiplier;
+        this.score += orbPoints;
         this.audio.playPickup(false);
+        this.hud.flashReward("score");
+        const label =
+          this.comboMultiplier > 1
+            ? `+${orbPoints} ENERGY x${this.comboMultiplier}`
+            : `+${orbPoints} ENERGY`;
+        this._spawnPopup(col.impactX, col.impactY - 12, label, COLORS.amber);
         this.lighting.triggerIllumination("orb", col.impactX, col.impactY);
         this.particles.emitBurst(col.impactX, col.impactY, COLORS.wallCyan, 14, 70, 210, 3);
       }
       if (col.collectedShield) {
-        this.player.addShield();
-        this.score += 200 * this.difficulty.scoreMultiplier;
+        const shieldPoints = Math.round(
+          PROGRESSION.shieldBasePoints * this.difficulty.scoreMultiplier
+        );
+        const restored = this.player.addShield();
+        this.score += shieldPoints;
         this.audio.playPickup(true);
+        this.hud.flashReward("score");
+        this._spawnPopup(
+          col.impactX,
+          col.impactY - 12,
+          restored ? `+${shieldPoints} HEALTH` : `+${shieldPoints} OVERCHARGE`,
+          COLORS.wallMagenta
+        );
         this.lighting.triggerIllumination("shield", col.impactX, col.impactY);
         this.particles.emitBurst(col.impactX, col.impactY, COLORS.wallMagenta, 18, 80, 240, 3.2);
       }
       if (col.hitHazard) {
+        this.comboCount = 0;
+        this.comboTimer = 0;
+        this.comboMultiplier = 1;
         const hazardColors = {
           barrier: COLORS.danger,
           electricGate: "#e879f9",
@@ -369,6 +430,22 @@
       }
 
       if (this.state !== STATES.PLAYING) return;
+
+      const nextLevel = Math.floor(this.distance / PROGRESSION.levelDistanceStep) + 1;
+      if (nextLevel > this.level && this.distance < this.difficulty.targetDistance) {
+        this.level = nextLevel;
+        const lvlBonus = Math.round(PROGRESSION.levelClearBonus * this.difficulty.scoreMultiplier);
+        this.score += lvlBonus;
+        this.audio.playPickup(true);
+        this.hud.flashReward("level");
+        this._spawnPopup(
+          this.logicalWidth * 0.5,
+          this.logicalHeight * 0.34,
+          `LEVEL ${this.level} // +${lvlBonus}`,
+          COLORS.wallCyan,
+          1.35
+        );
+      }
 
       if (this.distance >= this.difficulty.targetDistance) {
         this._handleVictory();
@@ -439,15 +516,29 @@
       }
     }
 
+    _spawnPopup(x, y, text, color, duration = 0.95) {
+      this.floatingPopups.push({
+        x,
+        y,
+        text,
+        color,
+        life: duration,
+        maxLife: duration,
+      });
+    }
+
     _syncHud() {
       this.hud.updateTelemetry({
         score: this.score,
+        level: this.level,
         distance: this.distance,
         targetDistance: this.difficulty.targetDistance,
         speedKmh: this.currentSpeed * 0.72,
         boost: this.player.boost,
         shields: this.player.shields,
         maxShields: this.player.maxShields,
+        energyCollected: this.energyCollected,
+        comboMultiplier: this.comboMultiplier,
       });
     }
 
@@ -502,6 +593,23 @@
 
       if (this.state !== STATES.MENU) {
         this.obstacles.renderEmissiveHints(ctx, this.lighting, this.player);
+      }
+
+      // Floating reward & level-up callouts (rendered above lighting for crisp readability)
+      for (const pop of this.floatingPopups) {
+        const alpha = Math.max(0, Math.min(1, pop.life / (pop.maxLife * 0.55)));
+        ctx.save();
+        ctx.globalAlpha = alpha;
+        ctx.font = "800 14px Consolas, monospace";
+        ctx.textAlign = "center";
+        ctx.lineWidth = 4;
+        ctx.strokeStyle = "rgba(3, 6, 15, 0.92)";
+        ctx.strokeText(pop.text, pop.x, pop.y);
+        ctx.fillStyle = pop.color;
+        ctx.shadowColor = pop.color;
+        ctx.shadowBlur = 10;
+        ctx.fillText(pop.text, pop.x, pop.y);
+        ctx.restore();
       }
 
       // Impact shockwaves & red screen vignette feedback

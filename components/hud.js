@@ -8,8 +8,14 @@
     constructor() {
       this.els = {
         hud: document.getElementById("hud"),
+        scoreCard: document.getElementById("hudScoreCard"),
         score: document.getElementById("hudScore"),
+        combo: document.getElementById("hudCombo"),
+        levelCard: document.getElementById("hudLevelCard"),
+        level: document.getElementById("hudLevel"),
         distance: document.getElementById("hudDistance"),
+        energyCount: document.getElementById("hudEnergyCount"),
+        progressBar: document.getElementById("hudProgressBar"),
         speed: document.getElementById("hudSpeed"),
         boostBar: document.getElementById("hudBoostBar"),
         boostText: document.getElementById("hudBoostText"),
@@ -112,9 +118,36 @@
       );
     }
 
-    updateTelemetry({ score, distance, targetDistance, speedKmh, boost, shields, maxShields }) {
+    updateTelemetry({
+      score,
+      level,
+      distance,
+      targetDistance,
+      speedKmh,
+      boost,
+      shields,
+      maxShields,
+      energyCollected = 0,
+      comboMultiplier = 1,
+    }) {
       this.els.score.textContent = String(Math.floor(score)).padStart(6, "0");
+      if (this.els.combo) {
+        this.els.combo.classList.toggle("hidden", comboMultiplier <= 1);
+        this.els.combo.textContent = `x${comboMultiplier}`;
+      }
+      if (this.els.level) {
+        this.els.level.textContent = `LVL ${String(level).padStart(2, "0")}`;
+      }
+
       this.els.distance.textContent = `${Math.floor(distance)} / ${targetDistance} m`;
+      if (this.els.energyCount) {
+        this.els.energyCount.textContent = `⚡ ${energyCollected}`;
+      }
+      if (this.els.progressBar) {
+        const pct = Math.max(0, Math.min(100, (distance / targetDistance) * 100));
+        this.els.progressBar.style.width = `${pct.toFixed(1)}%`;
+      }
+
       this.els.speed.textContent = `${Math.round(speedKmh)} km/h`;
 
       const boostPct = Math.max(0, Math.min(100, Math.round(boost)));
@@ -133,6 +166,14 @@
       Array.from(this.els.shieldPips.children).forEach((pip, index) => {
         pip.classList.toggle("active", index < shields);
       });
+    }
+
+    flashReward(target = "score") {
+      const card = target === "level" ? this.els.levelCard : this.els.scoreCard;
+      if (!card) return;
+      card.classList.remove("hud-reward-flash");
+      void card.offsetWidth;
+      card.classList.add("hud-reward-flash");
     }
 
     flashDamage() {
