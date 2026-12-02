@@ -20,21 +20,33 @@
 
       this.flashes = [];
       this.shadowZones = [];
+      this.isBlackoutSector = false;
+      this.blackoutClock = 0;
+      this.blackoutIntensity = 0;
       this.reset();
     }
 
-    reset() {
+    reset(difficulty = null) {
       this.flashes.length = 0;
       this.headlightLength = LIGHTING.headlightRange;
       this.headlightSpread = LIGHTING.headlightSpread;
       this.boostBlend = 0;
       this.ambientLift = 0;
+      this.blackoutClock = 0;
+      this.blackoutIntensity = 0;
+      this.isBlackoutSector =
+        difficulty?.levelTheme === "level2" || difficulty?.levelTheme === "hyper";
 
-      // Smooth scrolling dark visibility bands separated generously along the track
+      // Level 2 & Hyper introduce deeper scrolling limited-visibility shadow bands
+      const bandStrength = this.isBlackoutSector ? 0.34 : 0.18;
       this.shadowZones = [
-        { y: -140, height: 170, intensity: 0.22 },
-        { y: 260, height: 190, intensity: 0.18 },
+        { y: -140, height: this.isBlackoutSector ? 220 : 170, intensity: bandStrength },
+        { y: 260, height: this.isBlackoutSector ? 230 : 190, intensity: bandStrength * 0.85 },
       ];
+    }
+
+    isInBlackoutZone() {
+      return this.isBlackoutSector && this.blackoutIntensity > 0.35;
     }
 
     triggerIllumination(type, x, y) {
@@ -63,6 +75,19 @@
           alpha: 0.78,
           life: LIGHTING.flashDurationBoost,
           maxLife: LIGHTING.flashDurationBoost,
+        });
+      } else if (type === "superOrb") {
+        this.ambientLift = Math.max(this.ambientLift, 0.78);
+        this.flashes.push({
+          kind: "pulse",
+          x,
+          y,
+          radius: 55,
+          maxRadius: 620,
+          color: COLORS.amber,
+          alpha: 0.86,
+          life: 2.1,
+          maxLife: 2.1,
         });
       } else if (type === "shield") {
         this.ambientLift = Math.max(this.ambientLift, 0.45);
@@ -105,6 +130,16 @@
 
       if (this.ambientLift > 0) {
         this.ambientLift = Math.max(0, this.ambientLift - dt * 0.42);
+      }
+
+      // Periodic limited-visibility sections in Level 2 & Hyper
+      if (this.isBlackoutSector) {
+        this.blackoutClock = (this.blackoutClock + dt) % 10.5;
+        const inWindow = this.blackoutClock >= 4.2 && this.blackoutClock <= 7.8;
+        const targetBlackout = inWindow ? 1 : 0;
+        this.blackoutIntensity += (targetBlackout - this.blackoutIntensity) * Math.min(1, dt * 2.2);
+      } else {
+        this.blackoutIntensity = 0;
       }
 
       // Scroll dark visibility zones along the tunnel
@@ -174,21 +209,17 @@
       lctx.save();
       lctx.clearRect(0, 0, this.width, this.height);
 
-      // 1. Base darkness gradient (darker horizon -> clear foreground)
+      // 1. Base darkness gradient (darker horizon -> clear foreground, deepened in blackout sections)
       const lift = 1 - this.ambientLift * 0.65;
+      const blackoutBoost = this.blackoutIntensity * 0.22;
+      const hDark = Math.min(LIGHTING.maxShadowDarkness, (LIGHTING.horizonDarkness + blackoutBoost * 0.4) * lift);
+      const mDark = Math.min(LIGHTING.maxShadowDarkness, (LIGHTING.midDarkness + blackoutBoost) * lift);
+      const nDark = Math.min(0.62, (LIGHTING.nearDarkness + blackoutBoost * 0.65) * lift);
+
       const baseGrad = lctx.createLinearGradient(0, 0, 0, this.height);
-      baseGrad.addColorStop(
-        0,
-        `rgba(2, 4, 12, ${(LIGHTING.horizonDarkness * lift).toFixed(3)})`
-      );
-      baseGrad.addColorStop(
-        0.52,
-        `rgba(3, 6, 16, ${(LIGHTING.midDarkness * lift).toFixed(3)})`
-      );
-      baseGrad.addColorStop(
-        1,
-        `rgba(4, 8, 20, ${(LIGHTING.nearDarkness * lift).toFixed(3)})`
-      );
+      baseGrad.addColorStop(0, `rgba(2, 4, 12, ${hDark.toFixed(3)})`);
+      baseGrad.addColorStop(0.52, `rgba(3, 6, 16, ${mDark.toFixed(3)})`);
+      baseGrad.addColorStop(1, `rgba(4, 8, 20, ${nDark.toFixed(3)})`);
 
       lctx.globalCompositeOperation = "source-over";
       lctx.fillStyle = baseGrad;
@@ -239,10 +270,13 @@
           } else {
             const radiusMap = {
               barrier: 76,
+              movingBarrier: 82,
+              pulseMine: 72,
               tunnelBlock: 72,
               movingHazard: 66,
               boostPad: 74,
               orb: 58,
+              superOrb: 74,
               shield: 62,
             };
             const radius = radiusMap[e.kind] || 58;
@@ -347,11 +381,14 @@
     _drawEntityLightTints(ctx, obstacles, player) {
       const tintMap = {
         barrier: "255, 59, 92",
+        movingBarrier: "255, 110, 64",
         electricGate: "217, 70, 239",
+        pulseMine: "255, 42, 133",
         tunnelBlock: "255, 107, 53",
         movingHazard: "255, 184, 0",
         boostPad: "0, 240, 255",
         orb: "0, 240, 255",
+        superOrb: "255, 184, 0",
         shield: "255, 42, 133",
       };
 

@@ -74,6 +74,18 @@
         return;
       }
 
+      if (e.kind === "movingBarrier") {
+        const halfW = e.width * 0.5;
+        const span = Math.max(10, bounds.halfWidth - halfW - 14);
+        e.x = bounds.centerX + Math.sin(e.age * e.freq + e.phase) * span;
+        e.slideDir = Math.cos(e.age * e.freq + e.phase) >= 0 ? 1 : -1;
+        return;
+      }
+
+      if (e.kind === "pulseMine") {
+        e.pulse = Math.sin(e.age * 5.2) * 3;
+      }
+
       if (e.kind === "electricGate") {
         // Keep gate anchored inside one side of the corridor, guaranteeing an open lane
         const maxGateWidth = bounds.halfWidth * 1.12;
@@ -96,7 +108,7 @@
         e.x = bounds.centerX + e.offsetRatio * safeSpan;
       }
 
-      if (e.kind === "orb" || e.kind === "shield") {
+      if (e.kind === "orb" || e.kind === "superOrb" || e.kind === "shield") {
         e.pulse = Math.sin(e.age * 6) * 2.5;
       }
     }
@@ -108,6 +120,10 @@
 
       if (this.difficulty.isIntroLevel) {
         return this._spawnIntroPattern(baseY, currentWave);
+      }
+
+      if (this.difficulty.levelTheme === "level2") {
+        return this._spawnLevel2Pattern(baseY, currentWave);
       }
 
       const patternCount = 6;
@@ -171,6 +187,79 @@
         () => this._patternDoubleBlocksGate(y),
       ];
       return introPool[(wave - 4) % introPool.length]();
+    }
+
+    _spawnLevel2Pattern(y, wave) {
+      // Challenging Level 2 patterns introducing moving barriers, pulse mines,
+      // super-energy clusters, and blackout gauntlets
+      if (wave === 0) {
+        return this._patternZigZagEnergyRibbon(y);
+      }
+
+      const pool = [
+        () => this._patternMovingBarrierSlalom(y),
+        () => this._patternCrossfireMines(y),
+        () => this._patternElectricGateAndMoving(y),
+        () => this._patternZigZagEnergyRibbon(y),
+        () => this._patternBlackoutGauntlet(y),
+      ];
+      let idx = Math.floor(Math.random() * pool.length);
+      if (idx === this.lastPatternIndex) {
+        idx = (idx + 1) % pool.length;
+      }
+      this.lastPatternIndex = idx;
+      return pool[idx]();
+    }
+
+    _patternMovingBarrierSlalom(y) {
+      const stagger = 175;
+      this._addMovingBarrier(y, 1.85, 0);
+      this._addMovingBarrier(y - stagger, 1.85, Math.PI);
+      this._addPickup(y - stagger * 0.5, 1, false);
+      return stagger + 20;
+    }
+
+    _patternCrossfireMines(y) {
+      this._addPulseMine(y, -0.68);
+      this._addPulseMine(y, 0.68);
+      this._addSuperOrb(y - 10, 1);
+      this._addBoostPad(y - 140, Math.random() < 0.5 ? 0 : 2);
+      return 150;
+    }
+
+    _patternZigZagEnergyRibbon(y) {
+      const leftBlock = Math.random() < 0.5;
+      this._addTunnelBlock(y - 75, leftBlock ? 0 : 2);
+      this._addTunnelBlock(y - 210, leftBlock ? 2 : 0);
+
+      this._addPickup(y, 1, false);
+      this._addPickup(y - 75, leftBlock ? 2 : 0, false);
+      this._addPickup(y - 145, 1, false);
+      this._addSuperOrb(y - 210, leftBlock ? 0 : 2);
+      return 225;
+    }
+
+    _patternElectricGateAndMoving(y) {
+      const anchorSide = Math.random() < 0.5 ? -1 : 1;
+      const openLane = anchorSide < 0 ? 2 : 0;
+      const stagger = 175;
+
+      this._addElectricGate(y, anchorSide);
+      this._addPickup(y - 10, openLane, Math.random() < 0.25);
+      this._addMovingBarrier(y - stagger, 2.05, Math.random() * Math.PI);
+      return stagger + 25;
+    }
+
+    _patternBlackoutGauntlet(y) {
+      const openLane = Math.floor(Math.random() * TUNNEL.laneCount);
+      for (let lane = 0; lane < TUNNEL.laneCount; lane++) {
+        if (lane !== openLane) {
+          this._addTunnelBlock(y, lane);
+        }
+      }
+      this._addSuperOrb(y - 20, openLane);
+      this._addMovingHazard(y - 165);
+      return 185;
     }
 
     _patternIntroArcOrbs(y) {
@@ -360,6 +449,54 @@
       this.entities.push(entity);
     }
 
+    _addMovingBarrier(y, freq = 1.9, phase = 0) {
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const width = Math.min(bounds.halfWidth * 0.68, 76);
+      const entity = {
+        kind: "movingBarrier",
+        x: bounds.centerX,
+        y,
+        width,
+        height: 22,
+        freq,
+        phase,
+        slideDir: 1,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
+    }
+
+    _addPulseMine(y, offsetRatio) {
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const entity = {
+        kind: "pulseMine",
+        x: bounds.centerX,
+        y,
+        radius: 16,
+        offsetRatio,
+        pulse: 0,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
+    }
+
+    _addSuperOrb(y, laneIndex) {
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const entity = {
+        kind: "superOrb",
+        x: bounds.centerX,
+        y,
+        radius: 14,
+        laneIndex,
+        pulse: 0,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
+    }
+
     _addBoostPad(y, laneIndex) {
       const bounds = this.tunnel.getBoundsAtY(y);
       const entity = {
@@ -392,7 +529,7 @@
     }
 
     _getEntityHitShape(e) {
-      if (e.kind === "barrier") {
+      if (e.kind === "barrier" || e.kind === "movingBarrier") {
         return {
           type: "poly",
           poly: TG.Collision.rectToPolygon(e.x, e.y, e.width - 2, e.height - 2),
@@ -410,7 +547,7 @@
           poly: TG.Collision.octagonToPolygon(e.x, e.y, e.width - 2, e.height - 2, 7),
         };
       }
-      if (e.kind === "movingHazard") {
+      if (e.kind === "movingHazard" || e.kind === "pulseMine") {
         return { type: "circle", radius: e.radius - 2 };
       }
       if (e.kind === "boostPad") {
@@ -427,8 +564,10 @@
         hitHazard: false,
         hazardKind: null,
         collectedOrb: false,
+        collectedSuperOrb: false,
         collectedShield: false,
         hitBoostPad: false,
+        nearMisses: 0,
         impactX: player.x,
         impactY: player.y,
       };
@@ -442,9 +581,11 @@
 
         const isHazard =
           e.kind === "barrier" ||
+          e.kind === "movingBarrier" ||
           e.kind === "electricGate" ||
           e.kind === "tunnelBlock" ||
-          e.kind === "movingHazard";
+          e.kind === "movingHazard" ||
+          e.kind === "pulseMine";
 
         // Prevent repeated hazard hits during a single impact or invulnerability window
         if (isHazard && (playerInvuln || results.hitHazard)) {
@@ -457,7 +598,19 @@
             ? TG.Collision.polyIntersectsPoly(playerPoly, shape.poly)
             : TG.Collision.polyIntersectsCircle(playerPoly, e.x, e.y, shape.radius);
 
-        if (!hit) continue;
+        if (!hit) {
+          // Award close-call near-miss bonus when grazing past a hazard cleanly
+          if (
+            isHazard &&
+            !e.nearMissAwarded &&
+            e.y > player.y + 18 &&
+            Math.abs(e.x - player.x) < (e.width ? e.width * 0.5 + 34 : (e.radius || 16) + 34)
+          ) {
+            e.nearMissAwarded = true;
+            results.nearMisses += 1;
+          }
+          continue;
+        }
 
         e.hitRegistered = true;
 
@@ -470,8 +623,9 @@
         } else if (e.kind === "boostPad") {
           e.triggered = true;
           results.hitBoostPad = true;
-        } else if (e.kind === "orb" || e.kind === "shield") {
+        } else if (e.kind === "orb" || e.kind === "superOrb" || e.kind === "shield") {
           if (e.kind === "shield") results.collectedShield = true;
+          else if (e.kind === "superOrb") results.collectedSuperOrb = true;
           else results.collectedOrb = true;
           results.impactX = e.x;
           results.impactY = e.y;
@@ -487,10 +641,14 @@
         const visibility = lighting ? lighting.getEntityVisibility(e, player) : 1;
         if (e.kind === "boostPad") this._drawBoostPad(ctx, e, visibility);
         else if (e.kind === "barrier") this._drawBarrier(ctx, e, visibility);
+        else if (e.kind === "movingBarrier") this._drawMovingBarrier(ctx, e, visibility);
         else if (e.kind === "electricGate") this._drawElectricGate(ctx, e, visibility);
+        else if (e.kind === "pulseMine") this._drawPulseMine(ctx, e, visibility);
         else if (e.kind === "tunnelBlock") this._drawTunnelBlock(ctx, e, visibility);
         else if (e.kind === "movingHazard") this._drawMovingHazard(ctx, e, visibility);
-        else if (e.kind === "orb" || e.kind === "shield") this._drawPickup(ctx, e, visibility);
+        else if (e.kind === "orb" || e.kind === "superOrb" || e.kind === "shield") {
+          this._drawPickup(ctx, e, visibility);
+        }
       }
     }
 
@@ -499,11 +657,17 @@
       ctx.save();
       for (const e of this.entities) {
         const visibility = lighting ? lighting.getEntityVisibility(e, player) : 1;
-        ctx.globalAlpha = 0.48 + visibility * 0.45;
+        ctx.globalAlpha = 0.5 + visibility * 0.45;
 
         if (e.kind === "barrier") {
           ctx.fillStyle = "#ff7894";
           ctx.fillRect(e.x - e.width * 0.32, e.y - 1.5, e.width * 0.64, 3);
+        } else if (e.kind === "movingBarrier") {
+          ctx.fillStyle = "#ffb800";
+          ctx.fillRect(e.x - e.width * 0.36, e.y - 1.8, e.width * 0.72, 3.6);
+          ctx.fillStyle = "#ff3b5c";
+          ctx.fillRect(e.x - e.width * 0.45, e.y - 4, 5, 8);
+          ctx.fillRect(e.x + e.width * 0.45 - 5, e.y - 4, 5, 8);
         } else if (e.kind === "electricGate") {
           const postOffset = e.width * 0.5 - 6;
           ctx.fillStyle = "#e879f9";
@@ -515,6 +679,16 @@
           ctx.moveTo(e.x - postOffset, e.y);
           ctx.lineTo(e.x + postOffset, e.y);
           ctx.stroke();
+        } else if (e.kind === "pulseMine") {
+          ctx.strokeStyle = COLORS.wallMagenta;
+          ctx.lineWidth = 1.6;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 6, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = COLORS.amber;
+          ctx.beginPath();
+          ctx.arc(e.x, e.y, 2.8, 0, Math.PI * 2);
+          ctx.fill();
         } else if (e.kind === "tunnelBlock") {
           const half = e.width * 0.24;
           ctx.strokeStyle = "#ff9248";
@@ -538,10 +712,15 @@
           ctx.lineTo(e.x, e.y - 5);
           ctx.lineTo(e.x + 10, e.y + 4);
           ctx.stroke();
-        } else if (e.kind === "orb" || e.kind === "shield") {
-          ctx.fillStyle = e.kind === "shield" ? COLORS.wallMagenta : "#ffffff";
+        } else if (e.kind === "orb" || e.kind === "superOrb" || e.kind === "shield") {
+          ctx.fillStyle =
+            e.kind === "shield"
+              ? COLORS.wallMagenta
+              : e.kind === "superOrb"
+                ? COLORS.amber
+                : "#ffffff";
           ctx.beginPath();
-          ctx.arc(e.x, e.y, 3.2, 0, Math.PI * 2);
+          ctx.arc(e.x, e.y, e.kind === "superOrb" ? 4.2 : 3.2, 0, Math.PI * 2);
           ctx.fill();
         }
       }
@@ -575,6 +754,81 @@
       const pulse = 0.7 + 0.3 * Math.sin(e.age * 10);
       ctx.fillStyle = `rgba(255, 175, 195, ${pulse})`;
       ctx.fillRect(x + 11, e.y - 2, e.width - 22, 4);
+      ctx.restore();
+    }
+
+    _drawMovingBarrier(ctx, e, visibility = 1) {
+      ctx.save();
+      const x = e.x - e.width * 0.5;
+      const y = e.y - e.height * 0.5;
+
+      ctx.globalAlpha = visibility;
+      ctx.shadowColor = "#ff6b35";
+      ctx.shadowBlur = 16 * visibility;
+      ctx.fillStyle = "rgba(255, 90, 54, 0.28)";
+      ctx.strokeStyle = "#ff7847";
+      ctx.lineWidth = 2.3;
+
+      ctx.beginPath();
+      ctx.roundRect(x, y, e.width, e.height, 6);
+      ctx.fill();
+      ctx.stroke();
+
+      // Side thruster pods indicating lateral motion
+      ctx.shadowBlur = 0;
+      ctx.fillStyle = COLORS.amber;
+      ctx.fillRect(x - 4, y + 4, 8, e.height - 8);
+      ctx.fillRect(x + e.width - 4, y + 4, 8, e.height - 8);
+
+      // Directional motion chevron on the beam
+      const dir = e.slideDir || 1;
+      ctx.strokeStyle = "#ffffff";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(e.x - 6 * dir, e.y - 5);
+      ctx.lineTo(e.x + 5 * dir, e.y);
+      ctx.lineTo(e.x - 6 * dir, e.y + 5);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    _drawPulseMine(ctx, e, visibility = 1) {
+      ctx.save();
+      ctx.globalAlpha = visibility;
+      ctx.translate(e.x, e.y);
+
+      const pulseR = e.radius + 4 + (e.pulse || 0);
+      ctx.strokeStyle = "rgba(255, 42, 133, 0.55)";
+      ctx.lineWidth = 1.6;
+      ctx.beginPath();
+      ctx.arc(0, 0, pulseR, 0, Math.PI * 2);
+      ctx.stroke();
+
+      ctx.rotate(e.age * 2.4);
+      ctx.shadowColor = COLORS.wallMagenta;
+      ctx.shadowBlur = 16 * visibility;
+      ctx.fillStyle = "rgba(255, 42, 133, 0.25)";
+      ctx.strokeStyle = COLORS.wallMagenta;
+      ctx.lineWidth = 2.2;
+
+      const spikes = 6;
+      ctx.beginPath();
+      for (let i = 0; i < spikes * 2; i++) {
+        const angle = (i * Math.PI) / spikes;
+        const rad = i % 2 === 0 ? e.radius + 2 : e.radius * 0.58;
+        const px = Math.cos(angle) * rad;
+        const py = Math.sin(angle) * rad;
+        if (i === 0) ctx.moveTo(px, py);
+        else ctx.lineTo(px, py);
+      }
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      ctx.fillStyle = COLORS.amber;
+      ctx.beginPath();
+      ctx.arc(0, 0, 4.5, 0, Math.PI * 2);
+      ctx.fill();
       ctx.restore();
     }
 
@@ -740,7 +994,12 @@
     _drawPickup(ctx, e, visibility = 1) {
       ctx.save();
       const isShield = e.kind === "shield";
-      const color = isShield ? COLORS.wallMagenta : COLORS.wallCyan;
+      const isSuper = e.kind === "superOrb";
+      const color = isShield
+        ? COLORS.wallMagenta
+        : isSuper
+          ? COLORS.amber
+          : COLORS.wallCyan;
       const r = e.radius + (e.pulse || 0) * 0.45;
 
       ctx.globalAlpha = visibility;
@@ -748,9 +1007,9 @@
 
       // Orbiting outer energy ring
       ctx.save();
-      ctx.rotate(e.age * 3.2);
+      ctx.rotate(e.age * (isSuper ? 4.8 : 3.2));
       ctx.strokeStyle = color;
-      ctx.lineWidth = 1.4;
+      ctx.lineWidth = isSuper ? 1.8 : 1.4;
       ctx.setLineDash([5, 5]);
       ctx.beginPath();
       ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
@@ -759,8 +1018,12 @@
 
       // Core orb halo
       ctx.shadowColor = color;
-      ctx.shadowBlur = 18 * visibility;
-      ctx.fillStyle = isShield ? "rgba(255, 42, 133, 0.28)" : "rgba(0, 240, 255, 0.28)";
+      ctx.shadowBlur = (isSuper ? 22 : 18) * visibility;
+      ctx.fillStyle = isShield
+        ? "rgba(255, 42, 133, 0.28)"
+        : isSuper
+          ? "rgba(255, 184, 0, 0.30)"
+          : "rgba(0, 240, 255, 0.28)";
       ctx.strokeStyle = color;
       ctx.lineWidth = 2.2;
 
@@ -773,10 +1036,10 @@
       ctx.rotate(-e.age * 4.5);
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.moveTo(0, -5);
-      ctx.lineTo(5, 0);
-      ctx.lineTo(0, 5);
-      ctx.lineTo(-5, 0);
+      ctx.moveTo(0, isSuper ? -6.5 : -5);
+      ctx.lineTo(isSuper ? 6.5 : 5, 0);
+      ctx.lineTo(0, isSuper ? 6.5 : 5);
+      ctx.lineTo(isSuper ? -6.5 : -5, 0);
       ctx.closePath();
       ctx.fill();
       ctx.restore();

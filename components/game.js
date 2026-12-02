@@ -38,6 +38,7 @@
       this.difficultyKey = "level1";
       this.difficulty = DIFFICULTIES[this.difficultyKey];
       this.tunnel.reset(this.difficulty);
+      this.lighting.reset(this.difficulty);
       this.hud.setDifficultyActive(this.difficultyKey);
 
       this.score = 0;
@@ -122,7 +123,8 @@
       document.getElementById("startButton")?.addEventListener("click", () => this.startGame());
       document.getElementById("retryButton")?.addEventListener("click", () => this.startGame());
       document.getElementById("victoryNextButton")?.addEventListener("click", () => {
-        this.transitionToNextLevel("overdrive");
+        const nextKey = this.difficulty.nextKey || "level2";
+        this.transitionToNextLevel(nextKey);
       });
       document.getElementById("victoryPlayAgainButton")?.addEventListener("click", () => this.startGame());
       document.getElementById("restartFromPauseButton")?.addEventListener("click", () => this.startGame());
@@ -155,6 +157,7 @@
       this.hud.setDifficultyActive(key);
       if (this.state === STATES.MENU) {
         this.tunnel.reset(this.difficulty);
+        this.lighting.reset(this.difficulty);
       }
     }
 
@@ -185,7 +188,7 @@
       this.particles.clear();
       this.tunnel.reset(this.difficulty);
       this.obstacles.reset(this.difficulty);
-      this.lighting.reset();
+      this.lighting.reset(this.difficulty);
       this.setState(STATES.MENU);
     }
 
@@ -196,7 +199,7 @@
     startGame() {
       this.audio.playStart();
       this.score = 0;
-      this.level = 1;
+      this.level = this.difficulty.startingLevel || 1;
       this.energyCollected = 0;
       this.comboCount = 0;
       this.comboTimer = 0;
@@ -213,7 +216,7 @@
       this.particles.clear();
       this.tunnel.reset(this.difficulty);
       this.obstacles.reset(this.difficulty);
-      this.lighting.reset();
+      this.lighting.reset(this.difficulty);
       this.player.reset(this.difficulty);
       this.player.setPosition(
         this.tunnel.getBoundsAtY(this.player.y).centerX,
@@ -303,6 +306,9 @@
         this.tunnel.update(dt, warpSpeed, this.distance, warpRatio);
         this.particles.update(dt, warpSpeed);
         this.lighting.update(dt, warpSpeed, true);
+        if (progress > 0.5) {
+          this.tunnel.difficulty = DIFFICULTIES[this.transitionTargetKey];
+        }
         this.hud.updateTransition(progress, DIFFICULTIES[this.transitionTargetKey].label);
 
         if (this.transitionTimer <= 0) {
@@ -454,6 +460,45 @@
         this.lighting.triggerIllumination("orb", col.impactX, col.impactY);
         this.particles.emitBurst(col.impactX, col.impactY, COLORS.wallCyan, 14, 70, 210, 3);
       }
+      if (col.collectedSuperOrb) {
+        this.energyCollected += 2;
+        this.comboCount += 2;
+        this.comboTimer = PROGRESSION.comboDuration;
+        this.comboMultiplier = Math.min(
+          PROGRESSION.maxComboMultiplier,
+          1 + Math.floor((this.comboCount - 1) / 2)
+        );
+        const superPoints = Math.round(
+          PROGRESSION.superEnergyPoints * this.difficulty.scoreMultiplier * this.comboMultiplier
+        );
+        this.player.boost = Math.min(100, this.player.boost + 42);
+        this.score += superPoints;
+        this.audio.playPickup(false, this.comboMultiplier + 1);
+        this.hud.flashReward("score");
+        this.shockwaves.push({
+          x: col.impactX,
+          y: col.impactY,
+          color: COLORS.amber,
+          life: 0.36,
+          maxLife: 0.36,
+          maxRadius: 78,
+        });
+        this._spawnPopup(
+          col.impactX,
+          col.impactY - 14,
+          `+${superPoints} SUPER CORE x${this.comboMultiplier}`,
+          COLORS.amber
+        );
+        this.lighting.triggerIllumination("superOrb", col.impactX, col.impactY);
+        this.particles.emitBurst(col.impactX, col.impactY, COLORS.amber, 22, 85, 250, 3.4);
+      }
+      if (col.nearMisses > 0) {
+        const missPoints = Math.round(
+          PROGRESSION.nearMissPoints * col.nearMisses * this.difficulty.scoreMultiplier
+        );
+        this.score += missPoints;
+        this._spawnPopup(this.player.x, this.player.y - 32, `+${missPoints} CLOSE CALL`, "#e879f9", 0.75);
+      }
       if (col.collectedShield) {
         const shieldPoints = Math.round(
           PROGRESSION.shieldBasePoints * this.difficulty.scoreMultiplier
@@ -477,7 +522,9 @@
         this.comboMultiplier = 1;
         const hazardColors = {
           barrier: COLORS.danger,
+          movingBarrier: "#ff7847",
           electricGate: "#e879f9",
+          pulseMine: COLORS.wallMagenta,
           tunnelBlock: "#ff6b35",
           movingHazard: COLORS.amber,
         };
@@ -487,8 +534,10 @@
 
       if (this.state !== STATES.PLAYING) return;
 
-      if (!this.difficulty.isIntroLevel) {
-        const nextLevel = Math.floor(this.distance / PROGRESSION.levelDistanceStep) + 1;
+      if (this.difficulty.levelTheme === "hyper") {
+        const nextLevel =
+          (this.difficulty.startingLevel || 3) +
+          Math.floor(this.distance / PROGRESSION.levelDistanceStep);
         if (nextLevel > this.level && this.distance < this.difficulty.targetDistance) {
           this.level = nextLevel;
           const lvlBonus = Math.round(PROGRESSION.levelClearBonus * this.difficulty.scoreMultiplier);
@@ -537,6 +586,12 @@
       this._syncHud();
 
       const objectiveSummary = `ENERGY: ${this.energyCollected}/${this.difficulty.objectiveEnergy} ${energyMet ? "✓" : ""} • ${cleanRun ? "CLEAN RUN ✓" : "HULL INTACT ✓"}`;
+      const nextKey = this.difficulty.nextKey;
+      const nextLabel = nextKey && DIFFICULTIES[nextKey] ? DIFFICULTIES[nextKey].label : null;
+      const levelTitle =
+        this.difficulty.label === "LEVEL 1" || this.difficulty.label === "LEVEL 2"
+          ? `${this.difficulty.label} CLEARED`
+          : "SECTOR CLEARED";
 
       this.state = STATES.VICTORY;
       const isNewRecord = this.hud.saveBestScore(this.score);
@@ -545,7 +600,8 @@
         elapsed: this.elapsed,
         topSpeedKmh: this.topSpeedKmh,
         isNewRecord,
-        isIntroLevel: Boolean(this.difficulty.isIntroLevel),
+        levelTitle,
+        nextLabel,
         objectiveSummary,
       });
     }
@@ -605,6 +661,9 @@
     }
 
     _getContextualTip() {
+      if (this.lighting.isInBlackoutZone()) {
+        return "⚠ LIMITED VISIBILITY SECTION — FOLLOW HEADLIGHT & COLLECT ENERGY CORES";
+      }
       if (this.difficulty.isIntroLevel) {
         if (this.distance < 85) {
           return "STEER [A/D] OR [←/→] — COLLECT ENERGY ORBS TO ILLUMINATE THE TUNNEL";
@@ -617,8 +676,20 @@
         }
         return "APPROACHING EXIT GATE — MAINTAIN COURSE TO COMPLETE LEVEL 1";
       }
+      if (this.difficulty.levelTheme === "level2") {
+        if (this.distance < 130) {
+          return "LEVEL 2: BLACKOUT SECTOR — WATCH FOR MOVING BARRIERS & PULSE MINES";
+        }
+        if (this.distance < 320) {
+          return "COLLECT GOLD SUPER-CORES FOR 2X ENERGY & WIDE ILLUMINATION";
+        }
+        if (this.distance >= 810) {
+          return "APPROACHING LEVEL 2 EXIT GATE — HOLD STEADY";
+        }
+        return "";
+      }
       if (this.distance < 120) {
-        return "MULTI-LEVEL CORRIDOR — DODGE HAZARDS & CHAIN ENERGY COMBOS";
+        return "HYPER CORRIDOR — DODGE HAZARDS & CHAIN ENERGY COMBOS";
       }
       return "";
     }

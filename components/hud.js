@@ -244,20 +244,23 @@
       elapsed,
       topSpeedKmh,
       isNewRecord,
-      isIntroLevel,
+      levelTitle,
+      nextLabel,
       objectiveSummary,
     }) {
       if (!this.els.victoryScreen) return;
       if (this.els.victoryTitle) {
-        this.els.victoryTitle.textContent = isIntroLevel
-          ? "LEVEL 1 CLEARED"
-          : "SECTOR CLEARED";
+        this.els.victoryTitle.textContent = levelTitle || "SECTOR CLEARED";
       }
       if (this.els.victoryObjectives) {
         this.els.victoryObjectives.textContent = objectiveSummary || "";
       }
       if (this.els.victoryNextBtn) {
-        this.els.victoryNextBtn.classList.toggle("hidden", !isIntroLevel);
+        const hasNext = Boolean(nextLabel);
+        this.els.victoryNextBtn.classList.toggle("hidden", !hasNext);
+        if (hasNext) {
+          this.els.victoryNextBtn.textContent = `NEXT: ${nextLabel}`;
+        }
       }
       this.els.victoryScore.textContent = String(Math.floor(score));
       this.els.victoryTime.textContent = `${elapsed.toFixed(1)} s`;
