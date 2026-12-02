@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 # NEON TUNNEL // 2D Tunnel Racing Game
 
 A modular, pure 2D HTML5 Canvas tunnel racing game featuring a dark futuristic interface, procedural winding corridors, boost pads, patrol drones, and synthesized Web Audio sound effects. Built with zero 3D engines or external dependencies.
@@ -35,3 +36,6 @@ A modular, pure 2D HTML5 Canvas tunnel racing game featuring a dark futuristic i
 ## Running Locally
 
 Open `index.html` directly in any modern browser, or serve the folder with any static HTTP server.
+=======
+
+
