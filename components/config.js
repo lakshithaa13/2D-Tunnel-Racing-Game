@@ -145,4 +145,10 @@ window.TunnelGame.CONFIG = {
     flashDurationBoost: 1.9,
     flashDurationImpact: 0.4,
   },
+
+  OBSTACLES: {
+    basePatternGapPx: 330,
+    minPatternGapPx: 210,
+    removalMarginPx: 70,
+  },
 };

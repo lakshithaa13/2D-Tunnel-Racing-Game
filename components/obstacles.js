@@ -1,116 +1,295 @@
 /**
- * Spawns, updates, and renders obstacles, moving drones, boost pads, and energy orbs
- * inside the live 2D tunnel corridor.
+ * Manages 2D obstacle sprites (barriers, electric gates, tunnel blocks, moving hazards)
+ * plus boost pads and pickups. Uses distance-balanced obstacle patterns and
+ * lane-locked positioning so obstacles track smoothly through winding tunnel curves.
  */
 (function (TG) {
-  const { COLORS } = TG.CONFIG;
+  const { COLORS, OBSTACLES, TUNNEL } = TG.CONFIG;
 
   class ObstacleManager {
     constructor(tunnel, height) {
       this.tunnel = tunnel;
       this.height = height;
       this.entities = [];
-      this.spawnTimer = 0.8;
       this.difficulty = TG.CONFIG.DIFFICULTIES.overdrive;
+      this.scrollSincePattern = 0;
+      this.requiredPatternGap = 240;
+      this.lastPatternIndex = -1;
+      this.passedCount = 0;
     }
 
     reset(difficulty) {
       this.difficulty = difficulty;
       this.entities.length = 0;
-      this.spawnTimer = 0.7;
+      this.scrollSincePattern = 0;
+      this.requiredPatternGap = 220;
+      this.lastPatternIndex = -1;
+      this.passedCount = 0;
     }
 
     update(dt, scrollSpeed, elapsedSeconds) {
-      this.spawnTimer -= dt;
-      if (this.spawnTimer <= 0) {
-        this._spawnEntity();
-        const ramp = Math.min(0.45, elapsedSeconds * 0.005);
-        const interval = Math.max(
-          this.difficulty.minSpawnInterval,
-          this.difficulty.spawnInterval - ramp
-        );
-        this.spawnTimer = interval * (0.82 + Math.random() * 0.36);
+      const dy = scrollSpeed * dt;
+      this.scrollSincePattern += dy;
+
+      if (this.scrollSincePattern >= this.requiredPatternGap) {
+        this.scrollSincePattern = 0;
+        const extraDepth = this._spawnNextPattern();
+        this.requiredPatternGap = this._computePatternGap(elapsedSeconds) + extraDepth;
       }
 
       for (let i = this.entities.length - 1; i >= 0; i--) {
         const e = this.entities[i];
-        e.y += scrollSpeed * dt;
+        e.y += dy;
         e.age += dt;
 
-        // Keep drones oscillating smoothly inside current tunnel bounds
-        if (e.kind === "drone") {
-          const bounds = this.tunnel.getBoundsAtY(e.y);
-          const margin = e.radius + 14;
-          const span = Math.max(12, bounds.halfWidth - margin);
-          e.x = bounds.centerX + Math.sin(e.age * e.freq + e.phase) * span;
-        } else if (e.kind === "orb" || e.kind === "shield") {
-          e.pulse = Math.sin(e.age * 6) * 2.5;
-        }
+        this._updateEntityPosition(e);
 
-        if (e.y > this.height + 80) {
+        const halfH = (e.height || (e.radius || 16) * 2) * 0.5;
+        if (e.y - halfH > this.height + OBSTACLES.removalMarginPx) {
           this.entities.splice(i, 1);
+          this.passedCount += 1;
         }
       }
     }
 
-    _spawnEntity() {
-      const spawnY = -36;
-      const bounds = this.tunnel.getBoundsAtY(spawnY);
-      const roll = Math.random();
+    _computePatternGap(elapsedSeconds) {
+      const difficultyScale = this.difficulty.spawnInterval / 0.88;
+      const rampReduction = Math.min(95, elapsedSeconds * 1.35);
+      const baseGap = OBSTACLES.basePatternGapPx * difficultyScale - rampReduction;
+      const clamped = Math.max(OBSTACLES.minPatternGapPx, baseGap);
+      return clamped * (0.9 + Math.random() * 0.22);
+    }
 
-      if (roll < 0.42) {
-        // Static neon barrier block positioned within the corridor
-        const width = Math.min(bounds.halfWidth * 0.62, 54 + Math.random() * 44);
-        const height = 22;
-        const safeSpan = Math.max(10, bounds.halfWidth - width * 0.5 - 16);
-        const x = bounds.centerX + (Math.random() * 2 - 1) * safeSpan;
+    _updateEntityPosition(e) {
+      const bounds = this.tunnel.getBoundsAtY(e.y);
 
-        this.entities.push({
-          kind: "barrier",
-          x,
-          y: spawnY,
-          width,
-          height,
-          age: 0,
-        });
-      } else if (roll < 0.68) {
-        // Patrol sentinel drone
-        this.entities.push({
-          kind: "drone",
-          x: bounds.centerX,
-          y: spawnY,
-          radius: 15,
-          freq: 2.0 + Math.random() * 1.4,
-          phase: Math.random() * Math.PI * 2,
-          age: 0,
-        });
-      } else if (roll < 0.84) {
-        // Boost pad strip on tunnel floor
-        const width = 46;
-        const height = 64;
-        const safeSpan = Math.max(10, bounds.halfWidth - width * 0.5 - 20);
-        this.entities.push({
-          kind: "boostPad",
-          x: bounds.centerX + (Math.random() * 2 - 1) * safeSpan,
-          y: spawnY,
-          width,
-          height,
-          triggered: false,
-          age: 0,
-        });
-      } else {
-        // Collectible energy orb or rare shield cell
-        const isShield = Math.random() < 0.22;
-        const safeSpan = Math.max(10, bounds.halfWidth - 28);
-        this.entities.push({
-          kind: isShield ? "shield" : "orb",
-          x: bounds.centerX + (Math.random() * 2 - 1) * safeSpan,
-          y: spawnY,
-          radius: 12,
-          pulse: 0,
-          age: 0,
-        });
+      if (e.kind === "movingHazard") {
+        const margin = e.radius + 14;
+        const span = Math.max(12, bounds.halfWidth - margin);
+        e.x = bounds.centerX + Math.sin(e.age * e.freq + e.phase) * span;
+        return;
       }
+
+      if (e.kind === "electricGate") {
+        // Keep gate anchored inside one side of the corridor, guaranteeing an open lane
+        const maxGateWidth = bounds.halfWidth * 1.12;
+        e.width = Math.min(e.baseWidth, maxGateWidth);
+        const halfW = e.width * 0.5;
+        const pad = 10;
+        e.x =
+          e.anchorSide < 0
+            ? bounds.left + pad + halfW
+            : bounds.right - pad - halfW;
+        return;
+      }
+
+      if (typeof e.laneIndex === "number") {
+        const lanes = this.tunnel.getLaneCentersAtY(e.y, TUNNEL.laneCount);
+        e.x = lanes[e.laneIndex] ?? bounds.centerX;
+      } else if (typeof e.offsetRatio === "number") {
+        const halfW = (e.width || (e.radius || 14) * 2) * 0.5;
+        const safeSpan = Math.max(8, bounds.halfWidth - halfW - 12);
+        e.x = bounds.centerX + e.offsetRatio * safeSpan;
+      }
+
+      if (e.kind === "orb" || e.kind === "shield") {
+        e.pulse = Math.sin(e.age * 6) * 2.5;
+      }
+    }
+
+    _spawnNextPattern() {
+      const patternCount = 6;
+      let idx = Math.floor(Math.random() * patternCount);
+      if (idx === this.lastPatternIndex) {
+        idx = (idx + 1 + Math.floor(Math.random() * (patternCount - 1))) % patternCount;
+      }
+      this.lastPatternIndex = idx;
+
+      const baseY = -44;
+
+      switch (idx) {
+        case 0:
+          return this._patternSingleBlockWithReward(baseY);
+        case 1:
+          return this._patternSlalomBarriers(baseY);
+        case 2:
+          return this._patternElectricGateCorridor(baseY);
+        case 3:
+          return this._patternDoubleBlocksGate(baseY);
+        case 4:
+          return this._patternMovingSweep(baseY);
+        case 5:
+        default:
+          return this._patternChicaneMix(baseY);
+      }
+    }
+
+    _patternSingleBlockWithReward(y) {
+      const blockLane = Math.floor(Math.random() * TUNNEL.laneCount);
+      const rewardLane = (blockLane + 1 + Math.floor(Math.random() * 2)) % TUNNEL.laneCount;
+
+      this._addTunnelBlock(y, blockLane);
+      if (Math.random() < 0.7) {
+        this._addPickup(y - 10, rewardLane, Math.random() < 0.2);
+      }
+      return 0;
+    }
+
+    _patternSlalomBarriers(y) {
+      const startLeft = Math.random() < 0.5;
+      const stagger = 155;
+
+      this._addBarrier(y, startLeft ? -0.55 : 0.55);
+      this._addBarrier(y - stagger, startLeft ? 0.55 : -0.55);
+
+      if (Math.random() < 0.55) {
+        this._addPickup(y - stagger * 0.5, 1, false);
+      }
+      return stagger;
+    }
+
+    _patternElectricGateCorridor(y) {
+      const anchorSide = Math.random() < 0.5 ? -1 : 1;
+      const openLane = anchorSide < 0 ? 2 : 0;
+
+      this._addElectricGate(y, anchorSide);
+      if (Math.random() < 0.65) {
+        this._addBoostPad(y - 24, openLane);
+      } else {
+        this._addPickup(y, openLane, Math.random() < 0.28);
+      }
+      return 30;
+    }
+
+    _patternDoubleBlocksGate(y) {
+      const openLane = Math.floor(Math.random() * TUNNEL.laneCount);
+      for (let lane = 0; lane < TUNNEL.laneCount; lane++) {
+        if (lane !== openLane) {
+          this._addTunnelBlock(y, lane);
+        }
+      }
+      if (Math.random() < 0.45) {
+        this._addPickup(y - 75, openLane, Math.random() < 0.25);
+      }
+      return 25;
+    }
+
+    _patternMovingSweep(y) {
+      this._addMovingHazard(y);
+      if (Math.random() < 0.6) {
+        const lane = Math.floor(Math.random() * TUNNEL.laneCount);
+        this._addBoostPad(y - 145, lane);
+        return 145;
+      }
+      return 20;
+    }
+
+    _patternChicaneMix(y) {
+      const blockLane = Math.random() < 0.5 ? 0 : 2;
+      const stagger = 165;
+      this._addTunnelBlock(y, blockLane);
+
+      if (Math.random() < 0.5) {
+        this._addElectricGate(y - stagger, blockLane === 0 ? 1 : -1);
+      } else {
+        this._addMovingHazard(y - stagger);
+      }
+      return stagger;
+    }
+
+    _addBarrier(y, offsetRatio) {
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const width = Math.min(bounds.halfWidth * 0.72, 74 + Math.random() * 26);
+      const entity = {
+        kind: "barrier",
+        x: bounds.centerX,
+        y,
+        width,
+        height: 20,
+        offsetRatio,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
+    }
+
+    _addElectricGate(y, anchorSide) {
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const baseWidth = Math.max(96, bounds.halfWidth * 1.05);
+      const entity = {
+        kind: "electricGate",
+        x: bounds.centerX,
+        y,
+        baseWidth,
+        width: baseWidth,
+        height: 26,
+        anchorSide,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
+    }
+
+    _addTunnelBlock(y, laneIndex) {
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const size = Math.min(48, Math.max(36, (bounds.halfWidth * 2) / 5.4));
+      const entity = {
+        kind: "tunnelBlock",
+        x: bounds.centerX,
+        y,
+        width: size,
+        height: size,
+        laneIndex,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
+    }
+
+    _addMovingHazard(y) {
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const entity = {
+        kind: "movingHazard",
+        x: bounds.centerX,
+        y,
+        radius: 16,
+        freq: 2.1 + Math.random() * 1.3,
+        phase: Math.random() * Math.PI * 2,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
+    }
+
+    _addBoostPad(y, laneIndex) {
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const entity = {
+        kind: "boostPad",
+        x: bounds.centerX,
+        y,
+        width: 46,
+        height: 64,
+        laneIndex,
+        triggered: false,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
+    }
+
+    _addPickup(y, laneIndex, isShield) {
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const entity = {
+        kind: isShield ? "shield" : "orb",
+        x: bounds.centerX,
+        y,
+        radius: 12,
+        laneIndex,
+        pulse: 0,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
     }
 
     checkCollisions(player) {
@@ -126,7 +305,11 @@
       for (let i = this.entities.length - 1; i >= 0; i--) {
         const e = this.entities[i];
 
-        if (e.kind === "barrier") {
+        if (
+          e.kind === "barrier" ||
+          e.kind === "electricGate" ||
+          e.kind === "tunnelBlock"
+        ) {
           const halfW = e.width * 0.5;
           const halfH = e.height * 0.5;
           const closestX = Math.max(e.x - halfW, Math.min(player.x, e.x + halfW));
@@ -140,7 +323,7 @@
             results.impactY = closestY;
             this.entities.splice(i, 1);
           }
-        } else if (e.kind === "drone") {
+        } else if (e.kind === "movingHazard") {
           const dx = player.x - e.x;
           const dy = player.y - e.y;
           const minDist = player.radius + e.radius - 2;
@@ -181,25 +364,48 @@
         const visibility = lighting ? lighting.getEntityVisibility(e, player) : 1;
         if (e.kind === "boostPad") this._drawBoostPad(ctx, e, visibility);
         else if (e.kind === "barrier") this._drawBarrier(ctx, e, visibility);
-        else if (e.kind === "drone") this._drawDrone(ctx, e, visibility);
+        else if (e.kind === "electricGate") this._drawElectricGate(ctx, e, visibility);
+        else if (e.kind === "tunnelBlock") this._drawTunnelBlock(ctx, e, visibility);
+        else if (e.kind === "movingHazard") this._drawMovingHazard(ctx, e, visibility);
         else if (e.kind === "orb" || e.kind === "shield") this._drawPickup(ctx, e, visibility);
       }
     }
 
     renderEmissiveHints(ctx, lighting = null, player = null) {
-      // Keeps important gameplay objects identifiable even inside dark visibility zones
+      // Keeps each obstacle & collectible type clearly distinguishable through darkness zones
       ctx.save();
       for (const e of this.entities) {
         const visibility = lighting ? lighting.getEntityVisibility(e, player) : 1;
-        ctx.globalAlpha = 0.42 + visibility * 0.48;
+        ctx.globalAlpha = 0.48 + visibility * 0.45;
 
         if (e.kind === "barrier") {
           ctx.fillStyle = "#ff7894";
-          ctx.fillRect(e.x - e.width * 0.28, e.y - 1.5, e.width * 0.56, 3);
-        } else if (e.kind === "drone") {
+          ctx.fillRect(e.x - e.width * 0.32, e.y - 1.5, e.width * 0.64, 3);
+        } else if (e.kind === "electricGate") {
+          const postOffset = e.width * 0.5 - 6;
+          ctx.fillStyle = "#e879f9";
+          ctx.fillRect(e.x - postOffset - 3, e.y - 6, 6, 12);
+          ctx.fillRect(e.x + postOffset - 3, e.y - 6, 6, 12);
+          ctx.strokeStyle = "#f5d0fe";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(e.x - postOffset, e.y);
+          ctx.lineTo(e.x + postOffset, e.y);
+          ctx.stroke();
+        } else if (e.kind === "tunnelBlock") {
+          const half = e.width * 0.24;
+          ctx.strokeStyle = "#ff9248";
+          ctx.lineWidth = 1.8;
+          ctx.beginPath();
+          ctx.moveTo(e.x - half, e.y - half);
+          ctx.lineTo(e.x + half, e.y + half);
+          ctx.moveTo(e.x + half, e.y - half);
+          ctx.lineTo(e.x - half, e.y + half);
+          ctx.stroke();
+        } else if (e.kind === "movingHazard") {
           ctx.fillStyle = COLORS.amber;
           ctx.beginPath();
-          ctx.arc(e.x, e.y, 3.6, 0, Math.PI * 2);
+          ctx.arc(e.x, e.y, 4, 0, Math.PI * 2);
           ctx.fill();
         } else if (e.kind === "boostPad") {
           ctx.strokeStyle = COLORS.wallCyan;
@@ -226,8 +432,8 @@
 
       ctx.globalAlpha = visibility;
       ctx.shadowColor = COLORS.danger;
-      ctx.shadowBlur = 14 * visibility;
-      ctx.fillStyle = "rgba(255, 59, 92, 0.24)";
+      ctx.shadowBlur = 15 * visibility;
+      ctx.fillStyle = "rgba(255, 59, 92, 0.26)";
       ctx.strokeStyle = COLORS.danger;
       ctx.lineWidth = 2.2;
 
@@ -236,38 +442,151 @@
       ctx.fill();
       ctx.stroke();
 
-      // Inner hazard core stripe
+      // Armored end-caps
       ctx.shadowBlur = 0;
-      ctx.fillStyle = "#ff9bb0";
-      ctx.fillRect(x + 8, e.y - 2, e.width - 16, 4);
+      ctx.fillStyle = "#ff3b5c";
+      ctx.fillRect(x + 2, y + 3, 6, e.height - 6);
+      ctx.fillRect(x + e.width - 8, y + 3, 6, e.height - 6);
+
+      // Pulsing laser core strip
+      const pulse = 0.7 + 0.3 * Math.sin(e.age * 10);
+      ctx.fillStyle = `rgba(255, 175, 195, ${pulse})`;
+      ctx.fillRect(x + 11, e.y - 2, e.width - 22, 4);
       ctx.restore();
     }
 
-    _drawDrone(ctx, e, visibility = 1) {
+    _drawElectricGate(ctx, e, visibility = 1) {
+      ctx.save();
+      const x = e.x - e.width * 0.5;
+      const y = e.y - e.height * 0.5;
+      const postW = 12;
+
+      ctx.globalAlpha = visibility;
+      ctx.shadowColor = "#d946ef";
+      ctx.shadowBlur = 18 * visibility;
+
+      // Subtle translucent plasma field
+      ctx.fillStyle = "rgba(217, 70, 239, 0.16)";
+      ctx.fillRect(x + postW * 0.5, y + 4, e.width - postW, e.height - 8);
+
+      // Dual armored electric pylons
+      ctx.fillStyle = "#2b1240";
+      ctx.strokeStyle = "#e879f9";
+      ctx.lineWidth = 2;
+      for (const px of [x, x + e.width - postW]) {
+        ctx.beginPath();
+        ctx.roundRect(px, y, postW, e.height, 4);
+        ctx.fill();
+        ctx.stroke();
+      }
+
+      // Animated crackling twin lightning arcs between pylons
+      const arcStartX = x + postW;
+      const arcEndX = x + e.width - postW;
+      const segments = 6;
+      for (let arc = 0; arc < 2; arc++) {
+        ctx.strokeStyle = arc === 0 ? "#ffffff" : "#e879f9";
+        ctx.lineWidth = arc === 0 ? 1.6 : 2.6;
+        ctx.beginPath();
+        ctx.moveTo(arcStartX, e.y);
+        for (let s = 1; s < segments; s++) {
+          const sx = arcStartX + ((arcEndX - arcStartX) * s) / segments;
+          const jitter =
+            Math.sin(e.age * 36 + s * 2.4 + arc * 1.9) * (arc === 0 ? 5 : 7);
+          ctx.lineTo(sx, e.y + jitter);
+        }
+        ctx.lineTo(arcEndX, e.y);
+        ctx.stroke();
+      }
+
+      ctx.restore();
+    }
+
+    _drawTunnelBlock(ctx, e, visibility = 1) {
+      ctx.save();
+      const x = e.x - e.width * 0.5;
+      const y = e.y - e.height * 0.5;
+      const bevel = 7;
+
+      ctx.globalAlpha = visibility;
+      ctx.shadowColor = "#ff6b35";
+      ctx.shadowBlur = 16 * visibility;
+      ctx.fillStyle = "#2a1215";
+      ctx.strokeStyle = "#ff6b35";
+      ctx.lineWidth = 2.4;
+
+      // Chamfered octagon monolith silhouette
+      ctx.beginPath();
+      ctx.moveTo(x + bevel, y);
+      ctx.lineTo(x + e.width - bevel, y);
+      ctx.lineTo(x + e.width, y + bevel);
+      ctx.lineTo(x + e.width, y + e.height - bevel);
+      ctx.lineTo(x + e.width - bevel, y + e.height);
+      ctx.lineTo(x + bevel, y + e.height);
+      ctx.lineTo(x, y + e.height - bevel);
+      ctx.lineTo(x, y + bevel);
+      ctx.closePath();
+      ctx.fill();
+      ctx.stroke();
+
+      // Inner armored plate & hazard X-core
+      ctx.shadowBlur = 0;
+      const pad = 8;
+      ctx.strokeStyle = "rgba(255, 165, 90, 0.85)";
+      ctx.lineWidth = 2;
+      ctx.strokeRect(x + pad, y + pad, e.width - pad * 2, e.height - pad * 2);
+
+      ctx.beginPath();
+      ctx.moveTo(x + pad + 3, y + pad + 3);
+      ctx.lineTo(x + e.width - pad - 3, y + e.height - pad - 3);
+      ctx.moveTo(x + e.width - pad - 3, y + pad + 3);
+      ctx.lineTo(x + pad + 3, y + e.height - pad - 3);
+      ctx.stroke();
+
+      ctx.restore();
+    }
+
+    _drawMovingHazard(ctx, e, visibility = 1) {
       ctx.save();
       ctx.globalAlpha = visibility;
       ctx.translate(e.x, e.y);
-      ctx.rotate(e.age * 3.2);
 
+      // Outer rotating threat ring
+      ctx.save();
+      ctx.rotate(-e.age * 4.2);
+      ctx.strokeStyle = "rgba(255, 184, 0, 0.65)";
+      ctx.lineWidth = 1.6;
+      ctx.setLineDash([6, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, e.radius + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Spinning saw-diamond body
+      ctx.rotate(e.age * 4.8);
       ctx.shadowColor = COLORS.amber;
       ctx.shadowBlur = 16 * visibility;
-      ctx.fillStyle = "rgba(255, 184, 0, 0.22)";
+      ctx.fillStyle = "rgba(255, 184, 0, 0.25)";
       ctx.strokeStyle = COLORS.amber;
       ctx.lineWidth = 2.4;
 
       const r = e.radius;
       ctx.beginPath();
       ctx.moveTo(0, -r);
+      ctx.lineTo(r * 0.45, -r * 0.45);
       ctx.lineTo(r, 0);
+      ctx.lineTo(r * 0.45, r * 0.45);
       ctx.lineTo(0, r);
+      ctx.lineTo(-r * 0.45, r * 0.45);
       ctx.lineTo(-r, 0);
+      ctx.lineTo(-r * 0.45, -r * 0.45);
       ctx.closePath();
       ctx.fill();
       ctx.stroke();
 
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.arc(0, 0, 4.2, 0, Math.PI * 2);
+      ctx.arc(0, 0, 4.4, 0, Math.PI * 2);
       ctx.fill();
       ctx.restore();
     }

@@ -231,13 +231,23 @@
       if (!isMenu && obstacles) {
         for (const e of obstacles.entities) {
           const vis = this.getEntityVisibility(e, player);
-          const radius =
-            e.kind === "barrier"
-              ? 68
-              : e.kind === "boostPad"
-                ? 74
-                : 58;
-          this._punchLight(lctx, e.x, e.y, radius * (0.65 + vis * 0.45), 0.72 * vis);
+          if (e.kind === "electricGate") {
+            const postOffset = e.width * 0.5 - 6;
+            this._punchLight(lctx, e.x - postOffset, e.y, 64 * (0.7 + vis * 0.4), 0.78 * vis);
+            this._punchLight(lctx, e.x + postOffset, e.y, 64 * (0.7 + vis * 0.4), 0.78 * vis);
+            this._punchLight(lctx, e.x, e.y, 76 * (0.65 + vis * 0.4), 0.65 * vis);
+          } else {
+            const radiusMap = {
+              barrier: 76,
+              tunnelBlock: 72,
+              movingHazard: 66,
+              boostPad: 74,
+              orb: 58,
+              shield: 62,
+            };
+            const radius = radiusMap[e.kind] || 58;
+            this._punchLight(lctx, e.x, e.y, radius * (0.65 + vis * 0.45), 0.75 * vis);
+          }
         }
       }
 
@@ -259,6 +269,10 @@
 
       if (!isMenu && player && player.alive) {
         this._drawHeadlightTint(ctx, player);
+      }
+
+      if (!isMenu && obstacles) {
+        this._drawEntityLightTints(ctx, obstacles, player);
       }
 
       for (const f of this.flashes) {
@@ -328,6 +342,35 @@
       ctx.lineTo(player.x + 18, player.y - 14);
       ctx.closePath();
       ctx.fill();
+    }
+
+    _drawEntityLightTints(ctx, obstacles, player) {
+      const tintMap = {
+        barrier: "255, 59, 92",
+        electricGate: "217, 70, 239",
+        tunnelBlock: "255, 107, 53",
+        movingHazard: "255, 184, 0",
+        boostPad: "0, 240, 255",
+        orb: "0, 240, 255",
+        shield: "255, 42, 133",
+      };
+
+      for (const e of obstacles.entities) {
+        const rgb = tintMap[e.kind];
+        if (!rgb) continue;
+        const vis = this.getEntityVisibility(e, player);
+        const r = e.kind === "electricGate" ? Math.max(54, e.width * 0.55) : 46;
+        const alpha = 0.08 + vis * 0.14;
+
+        const grad = ctx.createRadialGradient(e.x, e.y, 2, e.x, e.y, r);
+        grad.addColorStop(0, `rgba(${rgb}, ${alpha.toFixed(3)})`);
+        grad.addColorStop(1, `rgba(${rgb}, 0)`);
+
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
+        ctx.fill();
+      }
     }
   }
 
