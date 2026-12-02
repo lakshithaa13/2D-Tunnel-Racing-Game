@@ -247,8 +247,8 @@
       lctx.clearRect(0, 0, this.width, this.height);
 
       // 1. Base darkness gradient (darker horizon -> clear foreground, deepened in blackout sections)
-      const lift = 1 - this.ambientLift * 0.65;
-      const blackoutBoost = this.blackoutIntensity * 0.22;
+      const lift = 1 - Math.min(0.7, this.ambientLift * 0.65 + this.plasmaOverload * 0.25);
+      const blackoutBoost = this.blackoutIntensity * 0.20;
       const hDark = Math.min(LIGHTING.maxShadowDarkness, (LIGHTING.horizonDarkness + blackoutBoost * 0.4) * lift);
       const mDark = Math.min(LIGHTING.maxShadowDarkness, (LIGHTING.midDarkness + blackoutBoost) * lift);
       const nDark = Math.min(0.62, (LIGHTING.nearDarkness + blackoutBoost * 0.65) * lift);
@@ -415,9 +415,11 @@
       const mid =
         this.boostBlend > 0.25
           ? `rgba(255, 42, 133, ${(0.04 * this.boostBlend).toFixed(3)})`
-          : this.isBlackoutSector
-            ? "rgba(255, 184, 0, 0.038)"
-            : "rgba(0, 240, 255, 0.025)";
+          : this.isMultiZoneSector
+            ? "rgba(0, 255, 170, 0.045)"
+            : this.isBlackoutSector
+              ? "rgba(255, 184, 0, 0.038)"
+              : "rgba(0, 240, 255, 0.025)";
 
       tintGrad.addColorStop(0, cyan);
       tintGrad.addColorStop(0.55, mid);

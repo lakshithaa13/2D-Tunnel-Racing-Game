@@ -320,24 +320,25 @@
     }
 
     _patternMineAndBarrierCombo(y) {
-      const stagger = 210;
+      const stagger = 225;
       this._addPulseMine(y, -0.68);
       this._addPulseMine(y, 0.68);
       this._addSuperOrb(y - 15, 1);
-      this._addMovingBarrier(y - stagger, 1.55, Math.random() * Math.PI);
-      return stagger + 35;
+      this._addMovingBarrier(y - stagger, 1.4, Math.random() * Math.PI);
+      return stagger + 40;
     }
 
     _patternDualGateWeave(y) {
       const anchorSide = Math.random() < 0.5 ? -1 : 1;
       const openLane = anchorSide < 0 ? 2 : 0;
-      const stagger = 215;
+      const spireLane = anchorSide < 0 ? 0 : 2;
+      const stagger = 225;
 
       this._addElectricGate(y, anchorSide);
       this._addBoostPad(y - 18, openLane);
-      this._addGlowingSpire(y - stagger, openLane);
+      this._addGlowingSpire(y - stagger, spireLane);
       this._addPickup(y - stagger, 1, Math.random() < 0.25);
-      return stagger + 40;
+      return stagger + 45;
     }
 
     _patternPlasmaCorridor(y) {
@@ -345,16 +346,16 @@
       this._addGlowingSpire(y, 0);
       this._addGlowingSpire(y, 2);
       this._addSuperOrb(y - 15, openLane);
-      this._addPickup(y - 145, Math.random() < 0.5 ? 0 : 2, Math.random() < 0.3);
-      return 165;
+      this._addPickup(y - 155, Math.random() < 0.5 ? 0 : 2, Math.random() < 0.3);
+      return 175;
     }
 
     _patternMovingCrossweave(y) {
-      const stagger = 215;
+      const stagger = 225;
       this._addMovingHazard(y);
-      this._addPickup(y - 105, Math.floor(Math.random() * TUNNEL.laneCount), false);
-      this._addMovingBarrier(y - stagger, 1.5, Math.random() * Math.PI);
-      return stagger + 35;
+      this._addPickup(y - 110, Math.floor(Math.random() * TUNNEL.laneCount), false);
+      this._addMovingBarrier(y - stagger, 1.4, Math.random() * Math.PI);
+      return stagger + 40;
     }
 
     _patternIntroArcOrbs(y) {
@@ -1024,16 +1025,28 @@
       ctx.fill();
       ctx.stroke();
 
-      // Inner danger core
+      // Inner pulsing danger core
       ctx.shadowBlur = 0;
+      const coreScale = 0.88 + 0.14 * Math.sin(e.age * 9);
       ctx.fillStyle = "#ff3b5c";
       ctx.beginPath();
-      ctx.moveTo(0, -hh * 0.48);
-      ctx.lineTo(hw * 0.42, 0);
-      ctx.lineTo(0, hh * 0.48);
-      ctx.lineTo(-hw * 0.42, 0);
+      ctx.moveTo(0, -hh * 0.48 * coreScale);
+      ctx.lineTo(hw * 0.42 * coreScale, 0);
+      ctx.lineTo(0, hh * 0.48 * coreScale);
+      ctx.lineTo(-hw * 0.42 * coreScale, 0);
       ctx.closePath();
       ctx.fill();
+
+      // Orbiting plasma sparks around the spire
+      for (let m = 0; m < 2; m++) {
+        const a = e.age * 3.8 + m * Math.PI;
+        const mx = Math.cos(a) * (hw + 4);
+        const my = Math.sin(a) * (hh * 0.55);
+        ctx.fillStyle = m === 0 ? COLORS.wallEmerald : "#ffffff";
+        ctx.beginPath();
+        ctx.arc(mx, my, 2.3, 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
@@ -1116,10 +1129,11 @@
       ctx.fill();
       ctx.stroke();
 
-      // Inner armored plate & hazard X-core
+      // Inner armored plate & pulsing hazard X-core
       ctx.shadowBlur = 0;
       const pad = 8;
-      ctx.strokeStyle = "rgba(255, 165, 90, 0.85)";
+      const corePulse = 0.65 + 0.35 * Math.sin(e.age * 6.5);
+      ctx.strokeStyle = `rgba(255, 165, 90, ${corePulse.toFixed(2)})`;
       ctx.lineWidth = 2;
       ctx.strokeRect(x + pad, y + pad, e.width - pad * 2, e.height - pad * 2);
 
