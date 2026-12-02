@@ -57,6 +57,9 @@
       this.shockwaves = [];
       this.floatingPopups = [];
       this.boosting = false;
+      this.transitionTimer = 0;
+      this.transitionDuration = 0.95;
+      this.transitionTargetKey = "overdrive";
 
       this._lastTime = 0;
       this._rafId = null;
@@ -119,8 +122,7 @@
       document.getElementById("startButton")?.addEventListener("click", () => this.startGame());
       document.getElementById("retryButton")?.addEventListener("click", () => this.startGame());
       document.getElementById("victoryNextButton")?.addEventListener("click", () => {
-        this.setDifficulty("overdrive");
-        this.startGame();
+        this.transitionToNextLevel("overdrive");
       });
       document.getElementById("victoryPlayAgainButton")?.addEventListener("click", () => this.startGame());
       document.getElementById("restartFromPauseButton")?.addEventListener("click", () => this.startGame());
@@ -159,6 +161,19 @@
     toggleMute() {
       const muted = this.audio.toggleMute();
       this.hud.setMuted(muted);
+    }
+
+    transitionToNextLevel(nextKey) {
+      if (!DIFFICULTIES[nextKey]) return;
+      this.audio.playTransition();
+      this.transitionTargetKey = nextKey;
+      this.transitionTimer = this.transitionDuration;
+      this.obstacles.reset(DIFFICULTIES[nextKey]);
+      this.particles.clear();
+      this.shockwaves.length = 0;
+      this.floatingPopups.length = 0;
+      this.hud.updateTransition(0, DIFFICULTIES[nextKey].label);
+      this.setState(STATES.TRANSITION);
     }
 
     showMenu() {
@@ -269,6 +284,32 @@
         this.particles.update(dt, menuSpeed);
         this.lighting.update(dt, menuSpeed, false);
         this.boosting = false;
+        return;
+      }
+
+      if (this.state === STATES.TRANSITION) {
+        this.transitionTimer = Math.max(0, this.transitionTimer - dt);
+        const progress = 1 - this.transitionTimer / this.transitionDuration;
+        const warpSpeed = 480 + progress * 720;
+        const warpRatio = warpSpeed / this.difficulty.baseSpeed;
+        this.currentSpeed = warpSpeed;
+        this.boosting = true;
+        this.player.animTime += dt;
+        const centerX = this.tunnel.getBoundsAtY(this.player.y).centerX;
+        this.player.x += (centerX - this.player.x) * Math.min(1, dt * 8);
+        this.player.bankAngle *= Math.exp(-10 * dt);
+        this.particles.emitExhaust(this.player.x - 8, this.player.y + 18, COLORS.wallMagenta, warpSpeed, true);
+        this.particles.emitExhaust(this.player.x + 8, this.player.y + 18, COLORS.wallMagenta, warpSpeed, true);
+        this.tunnel.update(dt, warpSpeed, this.distance, warpRatio);
+        this.particles.update(dt, warpSpeed);
+        this.lighting.update(dt, warpSpeed, true);
+        this.hud.updateTransition(progress, DIFFICULTIES[this.transitionTargetKey].label);
+
+        if (this.transitionTimer <= 0) {
+          this.boosting = false;
+          this.setDifficulty(this.transitionTargetKey);
+          this.startGame();
+        }
         return;
       }
 
@@ -395,8 +436,16 @@
         );
         this.player.boost = Math.min(100, this.player.boost + 28);
         this.score += orbPoints;
-        this.audio.playPickup(false);
+        this.audio.playPickup(false, this.comboMultiplier);
         this.hud.flashReward("score");
+        this.shockwaves.push({
+          x: col.impactX,
+          y: col.impactY,
+          color: COLORS.wallCyan,
+          life: 0.3,
+          maxLife: 0.3,
+          maxRadius: 56,
+        });
         const label =
           this.comboMultiplier > 1
             ? `+${orbPoints} ENERGY x${this.comboMultiplier}`
@@ -444,7 +493,7 @@
           this.level = nextLevel;
           const lvlBonus = Math.round(PROGRESSION.levelClearBonus * this.difficulty.scoreMultiplier);
           this.score += lvlBonus;
-          this.audio.playPickup(true);
+          this.audio.playLevelUp();
           this.hud.flashReward("level");
           this._spawnPopup(
             this.logicalWidth * 0.5,
@@ -606,7 +655,7 @@
 
       // Speed-synchronized 2D camera zoom & impact shake transformations
       const speedRatio =
-        this.state === STATES.PLAYING
+        this.state === STATES.PLAYING || this.state === STATES.TRANSITION
           ? this.currentSpeed / this.difficulty.baseSpeed
           : this.state === STATES.MENU
             ? 0.8

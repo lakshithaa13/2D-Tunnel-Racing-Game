@@ -45,6 +45,9 @@
         victoryTitle: document.getElementById("victoryTitle"),
         victoryObjectives: document.getElementById("victoryObjectives"),
         victoryNextBtn: document.getElementById("victoryNextButton"),
+        transitionScreen: document.getElementById("transitionScreen"),
+        transitionTitle: document.getElementById("transitionTitle"),
+        transitionBar: document.getElementById("transitionBar"),
 
         objectiveBar: document.getElementById("hudObjectiveBar"),
         objectiveProgress: document.getElementById("objectiveProgress"),
@@ -108,8 +111,9 @@
       const isPaused = state === STATES.PAUSED;
       const isGameOver = state === STATES.GAME_OVER;
       const isVictory = state === STATES.VICTORY;
+      const isTransition = state === STATES.TRANSITION;
 
-      this.els.hud.classList.toggle("hidden", isMenu);
+      this.els.hud.classList.toggle("hidden", isMenu || isTransition);
       if (this.els.objectiveBar) {
         this.els.objectiveBar.classList.toggle("hidden", !isPlaying);
       }
@@ -118,6 +122,9 @@
       this.els.gameOverScreen.hidden = !isGameOver;
       if (this.els.victoryScreen) {
         this.els.victoryScreen.hidden = !isVictory;
+      }
+      if (this.els.transitionScreen) {
+        this.els.transitionScreen.hidden = !isTransition;
       }
 
       const isTouchDevice =
@@ -201,6 +208,16 @@
       this.els.finalBestScore.textContent = String(this.bestScore);
       this.els.newRecordBadge.classList.toggle("hidden", !isNewRecord);
       this.setState(STATES.GAME_OVER);
+    }
+
+    updateTransition(progress, label) {
+      if (this.els.transitionTitle && label) {
+        this.els.transitionTitle.textContent = `ENTERING ${label}`;
+      }
+      if (this.els.transitionBar) {
+        const pct = Math.max(0, Math.min(100, progress * 100));
+        this.els.transitionBar.style.width = `${pct.toFixed(1)}%`;
+      }
     }
 
     updateObjective({

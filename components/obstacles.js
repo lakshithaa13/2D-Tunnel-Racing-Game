@@ -59,7 +59,8 @@
       const difficultyScale = this.difficulty.spawnInterval / 0.88;
       const rampReduction = Math.min(95, elapsedSeconds * 1.35);
       const baseGap = OBSTACLES.basePatternGapPx * difficultyScale - rampReduction;
-      const clamped = Math.max(OBSTACLES.minPatternGapPx, baseGap);
+      const minGap = this.difficulty.isIntroLevel ? 265 : OBSTACLES.minPatternGapPx;
+      const clamped = Math.max(minGap, baseGap);
       return clamped * (0.9 + Math.random() * 0.22);
     }
 
@@ -161,11 +162,65 @@
         return 190;
       }
 
-      const introPool = [0, 1, 3];
-      const pick = introPool[wave % introPool.length];
-      if (pick === 0) return this._patternSingleBlockWithReward(y);
-      if (pick === 1) return this._patternSlalomBarriers(y);
-      return this._patternDoubleBlocksGate(y);
+      const introPool = [
+        () => this._patternIntroArcOrbs(y),
+        () => this._patternSingleBlockWithReward(y),
+        () => this._patternIntroGentleGate(y),
+        () => this._patternSlalomBarriers(y),
+        () => this._patternIntroSlowPatrol(y),
+        () => this._patternDoubleBlocksGate(y),
+      ];
+      return introPool[(wave - 4) % introPool.length]();
+    }
+
+    _patternIntroArcOrbs(y) {
+      const goRight = Math.random() < 0.5;
+      const blockLane = goRight ? 0 : 2;
+      this._addTunnelBlock(y - 90, blockLane);
+      this._addPickup(y, 1, false);
+      this._addPickup(y - 90, goRight ? 2 : 0, false);
+      this._addPickup(y - 180, 1, false);
+      return 185;
+    }
+
+    _patternIntroGentleGate(y) {
+      const anchorSide = Math.random() < 0.5 ? -1 : 1;
+      const openLane = anchorSide < 0 ? 2 : 0;
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const gentleWidth = Math.max(82, bounds.halfWidth * 0.82);
+
+      const entity = {
+        kind: "electricGate",
+        x: bounds.centerX,
+        y,
+        baseWidth: gentleWidth,
+        width: gentleWidth,
+        height: 24,
+        anchorSide,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
+
+      this._addBoostPad(y - 16, openLane);
+      return 40;
+    }
+
+    _patternIntroSlowPatrol(y) {
+      const bounds = this.tunnel.getBoundsAtY(y);
+      const entity = {
+        kind: "movingHazard",
+        x: bounds.centerX,
+        y,
+        radius: 15,
+        freq: 1.35,
+        phase: Math.random() * Math.PI * 2,
+        age: 0,
+      };
+      this._updateEntityPosition(entity);
+      this.entities.push(entity);
+      this._addPickup(y - 125, 1, Math.random() < 0.3);
+      return 135;
     }
 
     _patternSingleBlockWithReward(y) {
@@ -662,16 +717,17 @@
     _drawBoostPad(ctx, e, visibility = 1) {
       ctx.save();
       ctx.translate(e.x, e.y);
-      ctx.globalAlpha = (e.triggered ? 0.35 : 0.85) * visibility;
-      ctx.strokeStyle = COLORS.wallCyan;
       ctx.shadowColor = COLORS.wallCyan;
-      ctx.shadowBlur = 10 * visibility;
+      ctx.shadowBlur = 12 * visibility;
       ctx.lineWidth = 3;
       ctx.lineCap = "round";
       ctx.lineJoin = "round";
 
       for (let row = -1; row <= 1; row++) {
         const cy = row * 16;
+        const wave = 0.55 + 0.45 * Math.sin(e.age * 10 + row * 1.3);
+        ctx.globalAlpha = (e.triggered ? 0.35 : wave) * visibility;
+        ctx.strokeStyle = row === 0 ? "#ffffff" : COLORS.wallCyan;
         ctx.beginPath();
         ctx.moveTo(-14, cy + 7);
         ctx.lineTo(0, cy - 6);
@@ -685,23 +741,43 @@
       ctx.save();
       const isShield = e.kind === "shield";
       const color = isShield ? COLORS.wallMagenta : COLORS.wallCyan;
-      const r = e.radius + (e.pulse || 0) * 0.4;
+      const r = e.radius + (e.pulse || 0) * 0.45;
 
       ctx.globalAlpha = visibility;
+      ctx.translate(e.x, e.y);
+
+      // Orbiting outer energy ring
+      ctx.save();
+      ctx.rotate(e.age * 3.2);
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.4;
+      ctx.setLineDash([5, 5]);
+      ctx.beginPath();
+      ctx.arc(0, 0, r + 5, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+
+      // Core orb halo
       ctx.shadowColor = color;
-      ctx.shadowBlur = 16 * visibility;
-      ctx.fillStyle = isShield ? "rgba(255, 42, 133, 0.24)" : "rgba(0, 240, 255, 0.24)";
+      ctx.shadowBlur = 18 * visibility;
+      ctx.fillStyle = isShield ? "rgba(255, 42, 133, 0.28)" : "rgba(0, 240, 255, 0.28)";
       ctx.strokeStyle = color;
       ctx.lineWidth = 2.2;
 
       ctx.beginPath();
-      ctx.arc(e.x, e.y, r, 0, Math.PI * 2);
+      ctx.arc(0, 0, r, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
 
+      // Rotating inner diamond glint
+      ctx.rotate(-e.age * 4.5);
       ctx.fillStyle = "#ffffff";
       ctx.beginPath();
-      ctx.arc(e.x, e.y, 4, 0, Math.PI * 2);
+      ctx.moveTo(0, -5);
+      ctx.lineTo(5, 0);
+      ctx.lineTo(0, 5);
+      ctx.lineTo(-5, 0);
+      ctx.closePath();
       ctx.fill();
       ctx.restore();
     }

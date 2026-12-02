@@ -21,6 +21,7 @@
       this.targetDrift = 0;
       this.currentDrift = 0;
       this.driftTimer = 0;
+      this.lastMilestone = 0;
 
       this.bgShapes = this._createBackgroundDetails(16);
       this.reset(this.difficulty);
@@ -56,6 +57,7 @@
       this.targetDrift = 0;
       this.currentDrift = 0;
       this.driftTimer = 1.5;
+      this.lastMilestone = 0;
 
       const topBuffer = -this.segHeight * 5;
       const bottomLimit = this.height + this.segHeight * 5;
@@ -97,10 +99,22 @@
         Math.min(this.width * 0.5 + maxOffset, rawCenter)
       );
 
+      let milestoneLabel = null;
+      const currentMilestone = Math.floor((distanceMeters + 52) / 100) * 100;
+      if (
+        currentMilestone >= 100 &&
+        currentMilestone > this.lastMilestone &&
+        currentMilestone < this.difficulty.targetDistance
+      ) {
+        this.lastMilestone = currentMilestone;
+        milestoneLabel = `${currentMilestone}M`;
+      }
+
       return {
         y,
         centerX,
         halfWidth,
+        milestoneLabel,
         index: Math.floor(this.generatedLength / this.segHeight),
       };
     }
@@ -448,6 +462,31 @@
         ctx.moveTo(s.centerX - s.halfWidth + 5, s.y);
         ctx.lineTo(s.centerX + s.halfWidth - 5, s.y);
         ctx.stroke();
+      }
+
+      // 1b. Glowing 100m distance milestone stripes stenciled onto the floor
+      ctx.globalAlpha = 1;
+      for (const s of this.slices) {
+        if (!s.milestoneLabel) continue;
+        const depth = Math.max(0.25, Math.min(1, s.y / this.height));
+        ctx.save();
+        ctx.globalAlpha = 0.38 + depth * 0.42;
+        ctx.strokeStyle = COLORS.amber;
+        ctx.lineWidth = 2;
+        ctx.setLineDash([10, 8]);
+        ctx.beginPath();
+        ctx.moveTo(s.centerX - s.halfWidth + 8, s.y);
+        ctx.lineTo(s.centerX + s.halfWidth - 8, s.y);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        ctx.fillStyle = COLORS.amber;
+        ctx.font = "700 11px Consolas, monospace";
+        ctx.textAlign = "left";
+        ctx.fillText(s.milestoneLabel, s.centerX - s.halfWidth + 14, s.y - 6);
+        ctx.textAlign = "right";
+        ctx.fillText(s.milestoneLabel, s.centerX + s.halfWidth - 14, s.y - 6);
+        ctx.restore();
       }
 
       ctx.globalAlpha = 1;

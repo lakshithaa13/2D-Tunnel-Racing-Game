@@ -64,12 +64,34 @@
       this._playTone({ type: "sine", startFreq: 620, endFreq: 420, duration: 0.06, gain: 0.05 });
     }
 
-    playPickup(isShield = false) {
+    playPickup(isShield = false, comboMultiplier = 1) {
       if (isShield) {
         this._playTone({ type: "triangle", startFreq: 480, endFreq: 960, duration: 0.18, gain: 0.09 });
       } else {
-        this._playTone({ type: "sine", startFreq: 660, endFreq: 1080, duration: 0.11, gain: 0.07 });
+        const pitchScale = 1 + Math.min(3, Math.max(0, comboMultiplier - 1)) * 0.14;
+        this._playTone({
+          type: "sine",
+          startFreq: 660 * pitchScale,
+          endFreq: 1080 * pitchScale,
+          duration: 0.12,
+          gain: 0.075,
+        });
       }
+    }
+
+    playLevelUp() {
+      this._playTone({ type: "triangle", startFreq: 523.25, endFreq: 659.25, duration: 0.11, gain: 0.08 });
+      setTimeout(() => {
+        this._playTone({ type: "sine", startFreq: 659.25, endFreq: 987.77, duration: 0.16, gain: 0.08 });
+      }, 75);
+    }
+
+    playTransition() {
+      this.unlock();
+      this._playTone({ type: "sine", startFreq: 240, endFreq: 920, duration: 0.45, gain: 0.09 });
+      setTimeout(() => {
+        this._playTone({ type: "triangle", startFreq: 480, endFreq: 1180, duration: 0.35, gain: 0.07 });
+      }, 120);
     }
 
     playBoostPad() {

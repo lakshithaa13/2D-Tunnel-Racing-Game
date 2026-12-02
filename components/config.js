@@ -22,6 +22,7 @@ window.TunnelGame.CONFIG = {
     PAUSED: "PAUSED",
     GAME_OVER: "GAME_OVER",
     VICTORY: "VICTORY",
+    TRANSITION: "TRANSITION",
   },
 
   COLORS: {
