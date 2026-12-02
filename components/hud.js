@@ -1,0 +1,138 @@
+/**
+ * Synchronizes HUD readouts, overlay screens, difficulty buttons, and persisted best score.
+ */
+(function (TG) {
+  const { STATES, STORAGE_KEY_BEST } = TG.CONFIG;
+
+  class HUDManager {
+    constructor() {
+      this.els = {
+        hud: document.getElementById("hud"),
+        score: document.getElementById("hudScore"),
+        distance: document.getElementById("hudDistance"),
+        speed: document.getElementById("hudSpeed"),
+        boostBar: document.getElementById("hudBoostBar"),
+        boostText: document.getElementById("hudBoostText"),
+        shieldPips: document.getElementById("hudShieldPips"),
+        shieldText: document.getElementById("hudShieldText"),
+        muteBtn: document.getElementById("muteButton"),
+        muteIcon: document.getElementById("muteIcon"),
+        pauseBtn: document.getElementById("pauseButton"),
+
+        titleScreen: document.getElementById("titleScreen"),
+        pauseScreen: document.getElementById("pauseScreen"),
+        gameOverScreen: document.getElementById("gameOverScreen"),
+        titleBestScore: document.getElementById("titleBestScore"),
+
+        finalScore: document.getElementById("finalScore"),
+        finalDistance: document.getElementById("finalDistance"),
+        finalTopSpeed: document.getElementById("finalTopSpeed"),
+        finalBestScore: document.getElementById("finalBestScore"),
+        newRecordBadge: document.getElementById("newRecordBadge"),
+
+        touchControls: document.getElementById("touchControls"),
+        diffButtons: Array.from(document.querySelectorAll(".diff-btn")),
+      };
+
+      this.bestScore = this._loadBestScore();
+      this.updateTitleBestScore();
+    }
+
+    _loadBestScore() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY_BEST);
+        const parsed = parseInt(raw, 10);
+        return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+      } catch {
+        return 0;
+      }
+    }
+
+    saveBestScore(score) {
+      const rounded = Math.floor(score);
+      if (rounded > this.bestScore) {
+        this.bestScore = rounded;
+        try {
+          localStorage.setItem(STORAGE_KEY_BEST, String(rounded));
+        } catch {
+          // Ignore storage quota errors in private browsing modes
+        }
+        this.updateTitleBestScore();
+        return true;
+      }
+      return false;
+    }
+
+    updateTitleBestScore() {
+      if (this.els.titleBestScore) {
+        this.els.titleBestScore.textContent = String(this.bestScore).padStart(6, "0");
+      }
+    }
+
+    setDifficultyActive(key) {
+      for (const btn of this.els.diffButtons) {
+        btn.classList.toggle("active", btn.dataset.difficulty === key);
+      }
+    }
+
+    setMuted(muted) {
+      if (this.els.muteBtn && this.els.muteIcon) {
+        this.els.muteBtn.classList.toggle("muted", muted);
+        this.els.muteIcon.textContent = muted ? "MUTED" : "SFX ON";
+      }
+    }
+
+    setState(state) {
+      const isPlaying = state === STATES.PLAYING;
+      const isPaused = state === STATES.PAUSED;
+      const isGameOver = state === STATES.GAME_OVER;
+      const isTitle = state === STATES.TITLE;
+
+      this.els.hud.classList.toggle("hidden", isTitle);
+      this.els.titleScreen.hidden = !isTitle;
+      this.els.pauseScreen.hidden = !isPaused;
+      this.els.gameOverScreen.hidden = !isGameOver;
+
+      const isTouchDevice =
+        "ontouchstart" in window || navigator.maxTouchPoints > 0;
+      this.els.touchControls.classList.toggle(
+        "hidden",
+        !(isPlaying && isTouchDevice)
+      );
+    }
+
+    updateTelemetry({ score, distance, speedKmh, boost, shields, maxShields }) {
+      this.els.score.textContent = String(Math.floor(score)).padStart(6, "0");
+      this.els.distance.textContent = `${Math.floor(distance)} m`;
+      this.els.speed.textContent = `${Math.round(speedKmh)} km/h`;
+
+      const boostPct = Math.max(0, Math.min(100, Math.round(boost)));
+      this.els.boostBar.style.width = `${boostPct}%`;
+      this.els.boostText.textContent = `${boostPct}%`;
+
+      this.els.shieldText.textContent = `${shields} / ${maxShields}`;
+      if (this.els.shieldPips.children.length !== maxShields) {
+        this.els.shieldPips.innerHTML = "";
+        for (let i = 0; i < maxShields; i++) {
+          const pip = document.createElement("span");
+          pip.className = "pip";
+          this.els.shieldPips.appendChild(pip);
+        }
+      }
+      Array.from(this.els.shieldPips.children).forEach((pip, index) => {
+        pip.classList.toggle("active", index < shields);
+      });
+    }
+
+    showGameOver({ score, distance, topSpeedKmh, isNewRecord }) {
+      this.els.finalScore.textContent = String(Math.floor(score));
+      this.els.finalDistance.textContent = `${Math.floor(distance)} m`;
+      this.els.finalTopSpeed.textContent = `${Math.round(topSpeedKmh)} km/h`;
+      this.els.finalBestScore.textContent = String(this.bestScore);
+      this.els.newRecordBadge.classList.toggle("hidden", !isNewRecord);
+      this.setState(STATES.GAME_OVER);
+    }
+  }
+
+  TG.HUDManager = HUDManager;
+})(window.TunnelGame);

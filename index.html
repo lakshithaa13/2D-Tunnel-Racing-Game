@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NEON TUNNEL // 2D Tunnel Racing Game</title>
+  <link rel="icon" type="image/svg+xml" href="assets/images/favicon.svg" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Ambient futuristic background backdrop -->
+    <div class="bg-grid" aria-hidden="true"></div>
+    <div class="bg-vignette" aria-hidden="true"></div>
+
+    <!-- Main Game Viewport -->
+    <main class="game-stage" aria-label="2D Tunnel Racing Game">
+      <canvas id="gameCanvas" width="900" height="720"></canvas>
+      <div class="scanline-overlay" aria-hidden="true"></div>
+
+      <!-- In-Game HUD -->
+      <header id="hud" class="hud hidden" aria-live="polite">
+        <div class="hud-cluster">
+          <div class="hud-card">
+            <span class="hud-label">SCORE</span>
+            <span id="hudScore" class="hud-value accent-cyan">000000</span>
+          </div>
+          <div class="hud-card">
+            <span class="hud-label">DISTANCE</span>
+            <span id="hudDistance" class="hud-value">0 m</span>
+          </div>
+          <div class="hud-card">
+            <span class="hud-label">SPEED</span>
+            <span id="hudSpeed" class="hud-value accent-amber">0 km/h</span>
+          </div>
+        </div>
+
+        <div class="hud-cluster hud-center">
+          <div class="hud-meter">
+            <div class="hud-meter-header">
+              <span class="hud-label">BOOST</span>
+              <span id="hudBoostText" class="hud-mini-value">100%</span>
+            </div>
+            <div class="meter-track">
+              <div id="hudBoostBar" class="meter-fill boost-fill" style="width: 100%"></div>
+            </div>
+          </div>
+
+          <div class="hud-meter">
+            <div class="hud-meter-header">
+              <span class="hud-label">SHIELD</span>
+              <span id="hudShieldText" class="hud-mini-value">3 / 3</span>
+            </div>
+            <div id="hudShieldPips" class="shield-pips" aria-label="Shield charges">
+              <span class="pip active"></span>
+              <span class="pip active"></span>
+              <span class="pip active"></span>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud-cluster hud-actions">
+          <button id="muteButton" class="icon-btn" type="button" title="Toggle Sound (M)" aria-label="Toggle Sound">
+            <span id="muteIcon">SFX ON</span>
+          </button>
+          <button id="pauseButton" class="icon-btn" type="button" title="Pause Game (P)" aria-label="Pause Game">
+            PAUSE
+          </button>
+        </div>
+      </header>
+
+      <!-- Title Screen Overlay -->
+      <section id="titleScreen" class="overlay-screen active" aria-labelledby="gameTitle">
+        <div class="panel title-panel">
+          <div class="panel-top-bar">
+            <span class="status-dot"></span>
+            <span class="sys-tag">SECTOR 09 // 2D HYPER-CORRIDOR</span>
+            <span class="best-badge">BEST: <strong id="titleBestScore">000000</strong></span>
+          </div>
+
+          <div class="hero-emblem">
+            <img src="assets/images/ship-preview.svg" alt="Interceptor Ship" class="ship-emblem" />
+          </div>
+
+          <h1 id="gameTitle" class="game-title">
+            NEON <span class="title-accent">TUNNEL</span>
+          </h1>
+          <p class="game-subtitle">
+            Thread the shifting cyber-corridor at hypersonic velocity. Dodge barriers, ride boost strips, and survive the surge.
+          </p>
+
+          <!-- Difficulty Selector -->
+          <div class="difficulty-group" role="group" aria-label="Select Difficulty">
+            <button class="diff-btn" type="button" data-difficulty="cruise">
+              <span class="diff-name">CRUISE</span>
+              <span class="diff-desc">Steady pace</span>
+            </button>
+            <button class="diff-btn active" type="button" data-difficulty="overdrive">
+              <span class="diff-name">OVERDRIVE</span>
+              <span class="diff-desc">Balanced rush</span>
+            </button>
+            <button class="diff-btn" type="button" data-difficulty="hyper">
+              <span class="diff-name">HYPER</span>
+              <span class="diff-desc">Extreme reflex</span>
+            </button>
+          </div>
+
+          <div class="cta-row">
+            <button id="startButton" class="primary-btn" type="button">
+              <span class="btn-glow"></span>
+              <span class="btn-text">START RACE</span>
+            </button>
+          </div>
+
+          <div class="controls-strip" aria-label="Game controls">
+            <div class="control-item"><kbd>A</kbd><kbd>D</kbd> or <kbd>←</kbd><kbd>→</kbd> Steer</div>
+            <div class="control-item"><kbd>SPACE</kbd> / <kbd>W</kbd> Boost</div>
+            <div class="control-item"><kbd>S</kbd> / <kbd>↓</kbd> Brake</div>
+            <div class="control-item"><kbd>P</kbd> Pause</div>
+            <div class="control-item"><kbd>M</kbd> Mute</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pause Overlay -->
+      <section id="pauseScreen" class="overlay-screen" aria-labelledby="pauseTitle" hidden>
+        <div class="panel compact-panel">
+          <span class="sys-tag">SYSTEM SUSPENDED</span>
+          <h2 id="pauseTitle" class="panel-heading">RACE PAUSED</h2>
+          <p class="panel-copy">Thrusters idling. Ready to re-engage corridor navigation.</p>
+          <div class="stack-actions">
+            <button id="resumeButton" class="primary-btn" type="button">RESUME</button>
+            <button id="restartFromPauseButton" class="secondary-btn" type="button">RESTART RUN</button>
+            <button id="quitToTitleButton" class="ghost-btn" type="button">TITLE SCREEN</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Game Over Overlay -->
+      <section id="gameOverScreen" class="overlay-screen" aria-labelledby="gameOverTitle" hidden>
+        <div class="panel compact-panel">
+          <span class="sys-tag danger-tag">HULL INTEGRITY LOST</span>
+          <h2 id="gameOverTitle" class="panel-heading danger-text">RUN TERMINATED</h2>
+          <div id="newRecordBadge" class="record-badge hidden">NEW HIGH SCORE</div>
+
+          <div class="stats-grid">
+            <div class="stat-box">
+              <span class="stat-label">FINAL SCORE</span>
+              <span id="finalScore" class="stat-value accent-cyan">0</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">DISTANCE</span>
+              <span id="finalDistance" class="stat-value">0 m</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">TOP SPEED</span>
+              <span id="finalTopSpeed" class="stat-value accent-amber">0 km/h</span>
+            </div>
+            <div class="stat-box">
+              <span class="stat-label">BEST SCORE</span>
+              <span id="finalBestScore" class="stat-value accent-magenta">0</span>
+            </div>
+          </div>
+
+          <div class="stack-actions">
+            <button id="retryButton" class="primary-btn" type="button">RACE AGAIN</button>
+            <button id="menuButton" class="ghost-btn" type="button">TITLE SCREEN</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Touch Controls for mobile / pointer convenience -->
+      <div id="touchControls" class="touch-controls hidden" aria-hidden="true">
+        <button id="touchLeft" class="touch-pad" type="button">◀</button>
+        <button id="touchBoost" class="touch-pad touch-boost" type="button">BOOST</button>
+        <button id="touchRight" class="touch-pad" type="button">▶</button>
+      </div>
+    </main>
+  </div>
+
+  <!-- Game Components (ordered by dependency) -->
+  <script defer src="components/config.js"></script>
+  <script defer src="components/audio.js"></script>
+  <script defer src="components/input.js"></script>
+  <script defer src="components/particles.js"></script>
+  <script defer src="components/tunnel.js"></script>
+  <script defer src="components/obstacles.js"></script>
+  <script defer src="components/player.js"></script>
+  <script defer src="components/hud.js"></script>
+  <script defer src="components/game.js"></script>
+  <script defer src="main.js"></script>
+</body>
+</html>
